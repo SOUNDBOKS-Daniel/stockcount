@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stock Count</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stock Count">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#14181f">
+<style>
+:root{
+  --bg:#f3f3ef;--card:#fff;--ink:#14181f;--muted:#6b7280;--line:#e2e2dc;
+  --accent:#ffc400;--accent-ink:#14181f;--key:#fff;--key-op:#ebebe5;
+  --ok:#15803d;--ok-bg:#e8f5ec;--near:#a16207;--near-bg:#fdf6dc;--bad:#b91c1c;--bad-bg:#fdecec;
+  --info:#1d4ed8;--radius:14px;
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1116;--card:#191e26;--ink:#f1f1ec;--muted:#98a1ad;--line:#2a313b;
+  --key:#232a34;--key-op:#2d3541;--ok-bg:#12291b;--near-bg:#2b2410;--bad-bg:#2e1515;--info:#7aa2ff;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{padding-top:var(--safe-t);padding-bottom:calc(64px + var(--safe-b))}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+[hidden]{display:none!important}
+main{max-width:560px;margin:0 auto;padding:10px 12px}
+h2{font-size:20px;margin:6px 0 10px}
+h3{font-size:16px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 14px;font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.big{padding:14px;font-size:17px}
+.btn.block{display:block;width:100%}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px;align-items:center}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grow{flex:1}
+.input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+label.f{display:block;margin:10px 0 4px;font-size:13px;color:var(--muted);font-weight:600}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-weight:600;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.warn{border-color:var(--accent);background:var(--near-bg)}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+
+/* Count view */
+.item .name{font-weight:700;font-size:17px}
+.item .code{font-size:13px;color:var(--muted);margin-top:2px;word-break:break-all}
+.item .meta{font-size:13px;color:var(--muted);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.item .warn{margin-top:6px;font-size:13px;color:var(--near);background:var(--near-bg);padding:6px 8px;border-radius:8px}
+.item .body{margin-bottom:10px}
+.qtybox{display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-height:58px}
+.formula{font-size:22px;font-weight:600;word-break:break-all;flex:1}
+.formula.ph{font-size:15px;font-weight:400;color:var(--muted)}
+.result{font-size:26px;font-weight:800;white-space:nowrap}
+.result.err{font-size:14px;font-weight:600;color:var(--bad)}
+.keypad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.keypad button{height:50px;border-radius:12px;border:1px solid var(--line);background:var(--key);font-size:22px;font-weight:600;touch-action:manipulation}
+.keypad button.op{background:var(--key-op)}
+.keypad button:active{transform:scale(.96)}
+.notewrap{display:flex;gap:8px;margin-bottom:10px}
+.save{background:var(--ink);color:var(--bg);border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;width:100%}
+
+/* Tabs */
+nav#tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:var(--safe-b);z-index:5}
+nav#tabs button{border:0;background:none;padding:9px 0 10px;font-size:12px;font-weight:600;color:var(--muted)}
+nav#tabs button .ic{display:block;font-size:20px;line-height:1.1}
+nav#tabs button.on{color:var(--ink)}
+nav#tabs button.on .ic{filter:none}
+
+/* Lists */
+.li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+.li .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .q{font-weight:800;font-size:18px;text-align:right}
+.li .s{grid-column:1/3;font-size:13px;color:var(--muted);word-break:break-word}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--key-op);color:var(--muted);vertical-align:1px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:12px;color:var(--muted)}
+.filters{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}
+.filters button{white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table.sum{width:100%;border-collapse:collapse;font-size:14px}
+table.sum th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.n,table.sum th.n{text-align:right;white-space:nowrap}
+.dev-ok{color:var(--ok);font-weight:700}.dev-near{color:var(--near);font-weight:700}.dev-bad{color:var(--bad);font-weight:700}
+
+/* Sheets */
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + var(--safe-b))}
+.sheet h2{margin-top:0}
+.scanner{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column}
+.scanner video{flex:1;width:100%;object-fit:cover;min-height:0}
+.scanner .frame{position:absolute;left:8%;right:8%;top:30%;height:26%;border:3px solid var(--accent);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}
+.scanner .msg{position:absolute;top:calc(14px + var(--safe-t));left:0;right:0;text-align:center;color:#fff;font-weight:600;text-shadow:0 1px 3px #000;padding:0 20px}
+.scanner .actions{padding:14px 14px calc(14px + var(--safe-b));background:#000;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scanner .actions .btn{background:#222;color:#fff;border-color:#333}
+.verdict{border-radius:14px;padding:14px;margin:10px 0;font-weight:700;font-size:17px}
+.verdict.ok{background:var(--ok-bg);color:var(--ok)}
+.verdict.near{background:var(--near-bg);color:var(--near)}
+.verdict.under,.verdict.over{background:var(--bad-bg);color:var(--bad)}
+.verdict.none{background:var(--card);color:var(--muted);font-weight:600;font-size:15px;border:1px solid var(--line)}
+.bigqty{font-size:44px;font-weight:800;line-height:1}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:15px}
+.kv .k{color:var(--muted)}
+.kv .v{font-weight:700;text-align:right}
+.res{padding:10px 12px;border:1px solid var(--line);background:var(--card);border-radius:12px;margin-bottom:6px;width:100%;text-align:left}
+.res .code{font-size:12px;color:var(--muted)}
+.loclist button{display:block;width:100%;text-align:left;padding:12px;border:1px solid var(--line);background:var(--card);border-radius:12px;margin-bottom:6px;font-weight:600}
+.loclist button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+#toast{position:fixed;left:50%;bottom:calc(80px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+.notice{background:var(--near-bg);color:var(--near);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.map{display:grid;grid-template-columns:110px 1fr;gap:6px 8px;align-items:center;font-size:14px}
+.map select{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
+.toggle input{width:22px;height:22px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--card);padding:9px;font-weight:600;font-size:14px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+</style>
+</head>
+<body>
+<main>
+
+<!-- COUNT -->
+<section id="v-count" class="view">
+  <div class="bar">
+    <button id="locBtn" class="chip">📍 <span id="locName">Pick location</span></button>
+    <span id="lineCount" class="muted small"></span>
+  </div>
+
+  <div class="card item">
+    <div id="itemBody" class="body"></div>
+    <div class="row2">
+      <button id="scanBtn" class="btn primary big">Scan</button>
+      <button id="searchBtn" class="btn big">Type / search</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="qtybox">
+      <div id="formula" class="formula"></div>
+      <div id="result" class="result"></div>
+    </div>
+  </div>
+
+  <div id="keypad" class="keypad"></div>
+
+  <div class="notewrap">
+    <input id="note" class="input" placeholder="Note (optional)" autocomplete="off" enterkeyhint="done">
+  </div>
+  <button id="saveBtn" class="save">Save line</button>
+</section>
+
+<!-- LINES -->
+<section id="v-lines" class="view" hidden>
+  <div class="bar">
+    <h2 style="margin:0">Lines <span id="linesTotal" class="muted small"></span></h2>
+    <button class="btn primary" data-act="export">Export CSV</button>
+  </div>
+  <input id="lineFilter" class="input" placeholder="Filter by item, barcode, location, note" style="margin-bottom:10px">
+  <div id="linesList"></div>
+</section>
+
+<!-- SUMMARY -->
+<section id="v-summary" class="view" hidden>
+  <div id="summaryBody"></div>
+</section>
+
+<!-- SETUP -->
+<section id="v-setup" class="view" hidden>
+  <h2>Setup</h2>
+  <div id="installHint" class="notice" hidden></div>
+
+  <div class="card">
+    <label class="f" for="counterName" style="margin-top:0">Your name (goes on every line)</label>
+    <input id="counterName" class="input" placeholder="e.g. Daniel J" autocomplete="name">
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Item list (CSV)</h3>
+    <div id="masterInfo" class="small muted"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="btn primary" style="display:inline-block">Upload item list
+        <input id="masterFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+      </label>
+      <button id="masterClear" class="btn" hidden>Remove</button>
+    </div>
+    <div id="mapBox" hidden>
+      <p class="small muted">Check that each field points to the right column.</p>
+      <div id="mapGrid" class="map"></div>
+      <label class="f">Weight column unit</label>
+      <div class="seg" id="wUnitSeg"><button data-u="g">grams</button><button data-u="kg">kilograms</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Locations</h3>
+    <p class="small muted" style="margin:0 0 6px">One per line. Counters can add more on the fly.</p>
+    <textarea id="locText" class="input" rows="6" placeholder="A-01-01&#10;A-01-02&#10;Bunker shelf 3"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="locSave" class="btn primary">Save locations</button>
+      <label class="btn">Load from file
+        <input id="locFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Options</h3>
+    <div class="toggle"><span>Blind count<br><span class="small muted">Hide expected quantity until the line is saved</span></span><input id="optBlind" type="checkbox"></div>
+    <label class="f">"Almost there" margin</label>
+    <div class="row"><input id="optNear" class="input" style="width:90px" inputmode="decimal"><span class="muted">% of expected</span></div>
+    <label class="f">CSV format</label>
+    <div class="seg" id="csvSeg">
+      <button data-d=";">Excel DK ( ; and 1,5 )</button>
+      <button data-d=",">Excel UK/US ( , and 1.5 )</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">This count</h3>
+    <p id="sessionInfo" class="small muted" style="margin-top:0"></p>
+    <div class="row">
+      <button class="btn primary" data-act="export">Export CSV</button>
+      <button id="newCount" class="btn danger">Start new count</button>
+    </div>
+  </div>
+  <p class="small muted" style="text-align:center">Stock Count v1 · data stays on this phone</p>
+</section>
+</main>
+
+<nav id="tabs">
+  <button data-tab="count" class="on"><span class="ic">▦</span>Count</button>
+  <button data-tab="lines"><span class="ic">☰</span>Lines</button>
+  <button data-tab="summary"><span class="ic">Σ</span>Summary</button>
+  <button data-tab="setup"><span class="ic">⚙</span>Setup</button>
+</nav>
+
+<!-- Scanner -->
+<div id="scanner" class="scanner" hidden>
+  <video id="video" playsinline muted autoplay></video>
+  <div class="frame"></div>
+  <div id="scanMsg" class="msg">Point at a barcode or QR code</div>
+  <div class="actions">
+    <button id="scanType" class="btn big">Type instead</button>
+    <button id="scanCancel" class="btn big">Cancel</button>
+  </div>
+</div>
+
+<!-- Generic sheet host -->
+<div id="sheetHost" class="backdrop" hidden><div id="sheet" class="sheet"></div></div>
+<div id="toast"></div>
+
+<script type="module">
+// ---------- Storage (IndexedDB with localStorage fallback) ----------
+const store = (() => {
+  let dbp = null;
+  function open() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('stockcount', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+    return dbp;
+  }
+  async function get(k) {
+    try {
+      const db = await open();
+      return await new Promise((res, rej) => {
+        const q = db.transaction('kv').objectStore('kv').get(k);
+        q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+      });
+    } catch { try { const v = localStorage.getItem('sc_' + k); return v ? JSON.parse(v) : undefined; } catch { return undefined; } }
+  }
+  async function set(k, v) {
+    try {
+      const db = await open();
+      await new Promise((res, rej) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(v, k);
+        tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+      });
+    } catch { try { localStorage.setItem('sc_' + k, JSON.stringify(v)); } catch (e) { toast('Could not save. Storage full?'); throw e; } }
+  }
+  return { get, set };
+})();
+
+// ---------- State ----------
+const S = {
+  settings: { counter: '', delimiter: ';', blind: true, nearPct: 5, weightUnit: 'kg', location: '' },
+  master: null,        // { fileName, loadedAt, headers, rows, map }
+  items: [], index: new Map(),
+  locations: [],
+  lines: [],
+  meta: { startedAt: null, changedAt: null, exportedAt: null },
+  cur: { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null },
+  lastSavedId: null,
+  pendingSave: false,
+};
+const FIELDS = [
+  ['barcode', 'Barcode'], ['sku', 'SKU / item no.'], ['name', 'Item name'],
+  ['desc', 'Description'], ['weight', 'Weight'], ['expected', 'Expected qty'],
+];
+
+// ---------- Helpers ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = (s) => String(s ?? '').replace(/\s+/g, '').replace(/^0+(?=.)/, '').toLowerCase();
+const dec = () => (S.settings.delimiter === ';' ? ',' : '.');
+function fmt(n) {
+  if (n == null || isNaN(n)) return '';
+  const r = Math.round(n * 1000) / 1000;
+  return String(r).replace('.', dec());
+}
+function fmtSigned(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function stamp(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+function timeOnly(iso) { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function uid() { return Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(); }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+let toastT;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+function parseNum(v) {
+  let s = String(v ?? '').trim().replace(/\s/g, '');
+  if (!s) return null;
+  const hasDot = s.includes('.'), hasCom = s.includes(',');
+  if (hasDot && hasCom) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+    else s = s.replace(/,/g, '');
+  } else if (hasCom) {
+    s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+  } else if (hasDot && /^-?\d{1,3}(\.\d{3})+$/.test(s) && (s.match(/\./g) || []).length > 1) {
+    s = s.replace(/\./g, '');
+  }
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+
+// ---------- Math: + − × ÷ and brackets, × and ÷ before + and − ----------
+function evalExpr(src) {
+  const s = String(src || '').replace(/\s+/g, '');
+  if (!s) return { ok: false, empty: true };
+  let i = 0;
+  const peek = () => s[i];
+  function num() {
+    const st = i;
+    while (i < s.length && /[0-9.,]/.test(s[i])) i++;
+    if (st === i) throw new Error(i >= s.length ? 'Unfinished' : `Unexpected "${s[i]}"`);
+    const t = s.slice(st, i).replace(',', '.');
+    if ((t.match(/\./g) || []).length > 1 || t.includes(',')) throw new Error('Bad number');
+    const v = parseFloat(t);
+    if (isNaN(v)) throw new Error('Bad number');
+    return v;
+  }
+  function factor() {
+    const c = peek();
+    if (c === '+') { i++; return factor(); }
+    if (c === '-') { i++; return -factor(); }
+    if (c === '(') { i++; const v = sum(); if (peek() !== ')') throw new Error('Missing )'); i++; return v; }
+    return num();
+  }
+  function term() {
+    let v = factor();
+    while (i < s.length) {
+      const c = peek();
+      if ('*xX×'.includes(c)) { i++; v *= factor(); }
+      else if ('/÷:'.includes(c)) { i++; const d = factor(); if (d === 0) throw new Error('Division by 0'); v /= d; }
+      else break;
+    }
+    return v;
+  }
+  function sum() {
+    let v = term();
+    while (i < s.length) {
+      const c = peek();
+      if (c === '+') { i++; v += term(); }
+      else if (c === '-') { i++; v -= term(); }
+      else break;
+    }
+    return v;
+  }
+  try {
+    const v = sum();
+    if (i < s.length) throw new Error(s[i] === ')' ? 'Extra )' : `Unexpected "${s[i]}"`);
+    return { ok: true, value: Math.round(v * 1e6) / 1e6 };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+const prettyFormula = (f) => String(f || '').replace(/[xX*]/g, '×').replace(/-/g, '−').replace(/\//g, '÷');
+window.__evalExpr = evalExpr; // for testing
+
+// ---------- CSV ----------
+function detectDelim(text) {
+  const first = text.split(/\r?\n/).find((l) => l.trim()) || '';
+  const counts = { ';': 0, ',': 0, '\t': 0 };
+  let q = false;
+  for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch in counts) counts[ch]++; }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][1] ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : ',';
+}
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const d = detectDelim(text);
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === d) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      if (row.some((x) => x.trim() !== '')) rows.push(row);
+      row = [];
+    } else cell += c;
+  }
+  row.push(cell); if (row.some((x) => x.trim() !== '')) rows.push(row);
+  return rows;
+}
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@]/.test(s) && isNaN(Number(s.replace(',', '.')))) s = "'" + s; // stop Excel treating text as a formula
+  const d = S.settings.delimiter;
+  return (s.includes(d) || /["\r\n]/.test(s)) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function buildCSV() {
+  const d = S.settings.delimiter;
+  const head = ['Line ID', 'Counter', 'Timestamp', 'Location', 'Barcode', 'SKU', 'Item name', 'Formula', 'Qty', 'Note', 'Method', 'Edited'];
+  const out = [head.map(csvCell).join(d)];
+  const lines = [...S.lines].sort((a, b) => a.ts.localeCompare(b.ts));
+  for (const l of lines) {
+    out.push([
+      l.id, l.counter, stamp(new Date(l.ts)), l.location, l.barcode, l.sku, l.name,
+      String(l.formula).replace(/[*×X]/g, 'x'), fmt(l.qty), l.note, l.method, l.edited ? stamp(new Date(l.edited)) : '',
+    ].map(csvCell).join(d));
+  }
+  return '﻿' + out.join('\r\n') + '\r\n';
+}
+async function exportCSV() {
+  if (!S.lines.length) { toast('Nothing to export yet'); return; }
+  const who = (S.settings.counter || 'counter').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+  const n = new Date();
+  const name = `stockcount_${who}_${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}_${pad(n.getHours())}${pad(n.getMinutes())}.csv`;
+  const blob = new Blob([buildCSV()], { type: 'text/csv' });
+  const file = new File([blob], name, { type: 'text/csv' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+      await markExported(); return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  await markExported();
+}
+async function markExported() { S.meta.exportedAt = new Date().toISOString(); await store.set('meta', S.meta); toast('Exported'); renderSetup(); }
+
+// ---------- Item list ----------
+function guessMap(headers) {
+  const h = headers.map((x) => String(x).trim().toLowerCase());
+  const used = new Set(); const map = {};
+  const rules = [
+    ['barcode', /barcode|^ean|ean[\s_-]?13|^upc|gtin|stregkode/],
+    ['sku', /^sku|sku$|item ?(no|nr|number|code|id)|vare ?(nr|nummer)|part ?(no|nr|number)|^name$|^item$|^internal ?id/],
+    ['expected', /expected|on ?hand|available|beholdning|lager|^qty|quantity|^antal|stock/],
+    ['weight', /weight|vægt|vaegt/],
+    ['desc', /desc|beskrivelse/],
+    ['name', /item ?name|display ?name|varenavn|^navn|^name|title|product/],
+  ];
+  for (const [f, re] of rules) {
+    const idx = h.findIndex((x, i) => !used.has(i) && re.test(x));
+    map[f] = idx; if (idx >= 0) used.add(idx);
+  }
+  if (map.name < 0 && map.desc >= 0) { map.name = map.desc; }
+  return map;
+}
+function buildItems() {
+  S.items = []; S.index = new Map();
+  const m = S.master; if (!m) return;
+  const g = (r, f) => (m.map[f] >= 0 ? String(r[m.map[f]] ?? '').trim() : '');
+  for (const r of m.rows) {
+    const it = { barcode: g(r, 'barcode'), sku: g(r, 'sku'), name: g(r, 'name'), desc: g(r, 'desc'),
+      weight: parseNum(g(r, 'weight')), expected: m.map.expected >= 0 ? parseNum(g(r, 'expected')) : null };
+    if (!it.barcode && !it.sku && !it.name) continue;
+    it.key = it.barcode ? 'bc:' + norm(it.barcode) : it.sku ? 'sku:' + norm(it.sku) : 'nm:' + it.name.toLowerCase();
+    S.items.push(it);
+    if (it.barcode && !S.index.has(norm(it.barcode))) S.index.set(norm(it.barcode), it);
+    if (it.sku && !S.index.has(norm(it.sku))) S.index.set(norm(it.sku), it);
+  }
+}
+const findItem = (code) => (code ? S.index.get(norm(code)) || null : null);
+function lineItem(l) { return findItem(l.barcode) || findItem(l.sku) || null; }
+function lineKey(l) {
+  const it = lineItem(l);
+  if (it) return it.key;
+  if (l.barcode) return 'bc:' + norm(l.barcode);
+  return 'free:' + String(l.name || l.note).trim().toLowerCase();
+}
+
+// ---------- Rendering: Count ----------
+const KEYS = ['7', '8', '9', '÷', '⌫', '4', '5', '6', '×', '(', '1', '2', '3', '−', ')', '0', ',', 'C', '+', '⚖'];
+function renderKeypad() {
+  $('#keypad').innerHTML = KEYS.map((k) => `<button data-k="${k}" class="${/[0-9,]/.test(k) ? '' : 'op'}" aria-label="${k}">${k}</button>`).join('');
+}
+function pressKey(k) {
+  const map = { '×': 'x', '÷': '/', '−': '-', '+': '+', '(': '(', ')': ')', ',': ',' };
+  if (S.cur.weight) { S.cur.weight = null; S.cur.formula = ''; }
+  if (k === '⌫') S.cur.formula = S.cur.formula.slice(0, -1);
+  else if (k === 'C') S.cur.formula = '';
+  else if (k === '⚖') { openWeight(); return; }
+  else if (/[0-9]/.test(k)) S.cur.formula += k;
+  else if (map[k]) S.cur.formula += map[k];
+  renderQty();
+}
+function renderQty() {
+  const f = $('#formula'), r = $('#result');
+  if (S.cur.weight) {
+    f.className = 'formula'; f.textContent = '⚖ ' + prettyFormula(S.cur.weight.expr);
+    r.className = 'result'; r.textContent = '= ' + fmt(S.cur.weight.qty); return;
+  }
+  if (!S.cur.formula) { f.className = 'formula ph'; f.textContent = 'Type the count, e.g. 3+5+6+18×3'; r.textContent = ''; r.className = 'result'; return; }
+  f.className = 'formula'; f.textContent = prettyFormula(S.cur.formula);
+  const e = evalExpr(S.cur.formula);
+  if (e.ok) { r.className = 'result'; r.textContent = '= ' + fmt(e.value); }
+  else { r.className = 'result err'; r.textContent = e.error === 'Unfinished' ? '…' : e.error; }
+}
+function renderItem() {
+  const c = S.cur, b = $('#itemBody');
+  $('#scanBtn').textContent = c.source ? 'Scan again' : 'Scan';
+  $('#searchBtn').textContent = c.source ? 'Change item' : 'Type / search';
+  if (!c.source) { b.innerHTML = '<div class="muted">No item yet. Scan a barcode or QR code, or search the item list.</div>'; return; }
+  const it = c.item;
+  let h = `<div class="name">${esc(c.name || it?.name || (c.barcode ? 'Unknown item' : 'Item without barcode'))}</div>`;
+  const codes = [c.barcode && `Barcode <span class="mono">${esc(c.barcode)}</span>`, c.sku && c.sku !== c.barcode && `SKU <span class="mono">${esc(c.sku)}</span>`].filter(Boolean).join(' · ');
+  if (codes) h += `<div class="code">${codes}</div>`;
+  if (it) {
+    const meta = [it.weight != null && `Weight ${String(Math.round(it.weight * 1e6) / 1e6).replace('.', dec())} ${S.settings.weightUnit}`, it.desc && it.desc !== it.name && esc(it.desc)].filter(Boolean).join(' · ');
+    if (meta) h += `<div class="meta">${meta}</div>`;
+    if (!S.settings.blind && it.expected != null) h += `<div class="meta"><b>Expected: ${fmt(it.expected)}</b></div>`;
+    const prev = countedSoFar(it.key);
+    if (prev.lines) h += `<div class="meta">Already counted by you: ${fmt(prev.qty)} in ${prev.lines} line${prev.lines > 1 ? 's' : ''}${S.settings.blind ? '' : ''}</div>`;
+  } else if (c.source !== 'free') {
+    h += `<div class="warn">${S.items.length ? 'Not in the item list. You can still count it.' : 'No item list loaded. You can still count it.'}</div>`;
+  } else {
+    h += `<div class="warn">Counted without barcode. Add details in the note.</div>`;
+  }
+  b.innerHTML = h;
+}
+function countedSoFar(key, excludeId) {
+  let qty = 0, lines = 0; const locs = new Set();
+  for (const l of S.lines) if (l.id !== excludeId && lineKey(l) === key) { qty += l.qty; lines++; locs.add(l.location); }
+  return { qty: Math.round(qty * 1e6) / 1e6, lines, locs };
+}
+function renderTop() {
+  const loc = S.settings.location;
+  $('#locName').textContent = loc || 'Pick location';
+  $('#locBtn').classList.toggle('warn', !loc);
+  $('#lineCount').textContent = S.lines.length ? `${S.lines.length} line${S.lines.length > 1 ? 's' : ''}` : '';
+}
+function renderCount() { renderTop(); renderItem(); renderQty(); $('#note').value = S.cur.note; }
+
+function setItem(code, source, item) {
+  code = String(code || '').trim();
+  const it = item || findItem(code);
+  S.cur.item = it;
+  S.cur.barcode = it ? (it.barcode || (source === 'scan' || source === 'manual' ? code : '')) : code;
+  S.cur.sku = it ? it.sku : '';
+  S.cur.name = it ? it.name : '';
+  S.cur.source = source;
+  renderItem();
+}
+function setFreeItem(name) {
+  S.cur.item = null; S.cur.barcode = ''; S.cur.sku = ''; S.cur.name = name.trim(); S.cur.source = 'free';
+  renderItem();
+}
+function resetCur() {
+  S.cur = { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null };
+  renderCount();
+}
+
+async function saveLine() {
+  const c = S.cur;
+  c.note = $('#note').value.trim();
+  if (!c.source) { toast('Scan or pick an item first'); return; }
+  let qty, formula, method;
+  if (c.weight) { qty = c.weight.qty; formula = c.weight.expr; method = 'weight'; }
+  else {
+    const e = evalExpr(c.formula);
+    if (e.empty) { toast('Type the count first'); return; }
+    if (!e.ok) { toast('Check the count: ' + e.error); return; }
+    if (e.value < 0) { toast('Count is negative. Check the math.'); return; }
+    qty = e.value; formula = c.formula; method = c.source;
+  }
+  if (!S.settings.location) { S.pendingSave = true; openLocations('Pick the location for this line'); return; }
+  const note = c.weight ? [c.weight.note, c.note].filter(Boolean).join(' · ') : c.note;
+  const line = {
+    id: uid(), ts: new Date().toISOString(), counter: S.settings.counter, location: S.settings.location,
+    barcode: c.barcode, sku: c.sku, name: c.name || c.item?.name || '', formula, qty, note, method, edited: null,
+  };
+  S.lines.push(line);
+  if (!S.meta.startedAt) S.meta.startedAt = line.ts;
+  S.meta.changedAt = line.ts;
+  try { await persistLines(); } catch { S.lines.pop(); return; }
+  S.lastSavedId = line.id;
+  try { navigator.vibrate && navigator.vibrate(30); } catch {}
+  showConfirm(line);
+}
+async function persistLines() { await store.set('lines', S.lines); await store.set('meta', S.meta); }
+
+// ---------- Confirmation ----------
+const MSG = {
+  ok: ['Spot on.', 'Spot on. Nice work.', 'Exactly as expected.'],
+  nearUnder: ['Almost there. {d} short.', 'Close. {d} to go.'],
+  under: ['{d} short. Maybe you will find the rest at another location.', '{d} short. The rest may be on another shelf.'],
+  nearOver: ['Almost spot on. {d} over.', 'Close. {d} more than expected.'],
+  over: ['{d} more than expected. Worth a second look.', '{d} over. Count again, or check for a swapped label.'],
+  zero: ['None expected in stock. Worth a second look.'],
+};
+function verdict(total, expected) {
+  if (expected == null) return null;
+  const d = Math.round((total - expected) * 1e6) / 1e6;
+  const t = (arr) => pick(arr).replace('{d}', fmt(Math.abs(d)));
+  if (d === 0) return { cls: 'ok', text: t(MSG.ok) };
+  if (expected <= 0) return { cls: 'over', text: t(MSG.zero) };
+  const near = Math.abs(d) / expected * 100 <= S.settings.nearPct;
+  if (d < 0) return near ? { cls: 'near', text: t(MSG.nearUnder) } : { cls: 'under', text: t(MSG.under) };
+  return near ? { cls: 'near', text: t(MSG.nearOver) } : { cls: 'over', text: t(MSG.over) };
+}
+function showConfirm(line) {
+  const it = lineItem(line);
+  const tot = countedSoFar(lineKey(line));
+  const v = it ? verdict(tot.qty, it.expected) : null;
+  let h = `<div class="small muted">Saved · ${esc(line.location)}</div>
+    <div style="margin:6px 0 2px;font-weight:700">${esc(line.name || line.barcode || 'Item')}</div>
+    <div class="row" style="align-items:baseline;gap:12px"><div class="bigqty">${fmt(line.qty)}</div><div class="muted">${esc(prettyFormula(line.formula))}</div></div>`;
+  if (v) {
+    h += `<div class="verdict ${v.cls}">${esc(v.text)}</div>
+    <div class="kv card">
+      <div class="k">This location</div><div class="v">${fmt(line.qty)}</div>
+      ${tot.lines > 1 ? `<div class="k">All your lines (${tot.locs.size} location${tot.locs.size > 1 ? 's' : ''})</div><div class="v">${fmt(tot.qty)}</div>` : ''}
+      <div class="k">Expected</div><div class="v">${fmt(it.expected)}</div>
+      <div class="k">Deviation</div><div class="v dev-${v.cls === 'ok' ? 'ok' : v.cls === 'near' ? 'near' : 'bad'}">${fmtSigned(tot.qty - it.expected)}</div>
+    </div>`;
+  } else {
+    const why = !it ? (line.method === 'free' ? 'Item without barcode. Saved.' : 'Not in the item list. Saved anyway.') : 'No expected quantity in the item list. Saved.';
+    h += `<div class="verdict none">${esc(why)}${tot.lines > 1 ? ` You have ${fmt(tot.qty)} in total across ${tot.lines} lines.` : ''}</div>`;
+  }
+  h += `<button class="btn primary big block" data-c="next">Scan next</button>
+    <div class="row2" style="margin-top:8px">
+      <button class="btn big" data-c="edit">Edit line</button>
+      <button class="btn big" data-c="undo">Undo</button>
+    </div>
+    <button class="btn block" style="margin-top:8px" data-c="done">Done</button>`;
+  openSheet(h, (e) => {
+    const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
+    if (a === 'next') { closeSheet(); resetCur(); openScanner(); }
+    if (a === 'done') { closeSheet(); resetCur(); }
+    if (a === 'edit') { closeSheet(); resetCur(); openEdit(line.id); }
+    if (a === 'undo') { closeSheet(); undoLine(line.id, true); }
+  }, () => resetCur());
+}
+async function undoLine(id, restore) {
+  const i = S.lines.findIndex((l) => l.id === id); if (i < 0) return;
+  const [l] = S.lines.splice(i, 1);
+  S.meta.changedAt = new Date().toISOString();
+  await persistLines();
+  if (restore) {
+    S.cur = { item: lineItem(l), barcode: l.barcode, sku: l.sku, name: l.name, source: l.method === 'weight' ? 'manual' : l.method, formula: l.method === 'weight' ? '' : l.formula, note: l.method === 'weight' ? '' : l.note, weight: null };
+    showTab('count'); renderCount();
+  }
+  toast('Line removed'); renderAll();
+}
+
+// ---------- Sheets ----------
+let sheetClick = null, sheetClose = null;
+function openSheet(html, onClick, onClose) {
+  $('#sheet').innerHTML = html; sheetClick = onClick; sheetClose = onClose || null;
+  $('#sheetHost').hidden = false; $('#sheet').scrollTop = 0;
+}
+function closeSheet(viaBackdrop) {
+  $('#sheetHost').hidden = true; $('#sheet').innerHTML = '';
+  const cb = sheetClose; sheetClick = null; sheetClose = null;
+  if (viaBackdrop && cb) cb();
+}
+$('#sheetHost').addEventListener('click', (e) => {
+  if (e.target.id === 'sheetHost') { S.pendingSave = false; closeSheet(true); return; }
+  sheetClick && sheetClick(e);
+});
+
+// ---------- Search ----------
+function openSearch(prefill = '') {
+  openSheet(`<h2>Find item</h2>
+    <input id="q" class="input" placeholder="Barcode, SKU or name" autocomplete="off" autocapitalize="off" enterkeyhint="search" value="${esc(prefill)}">
+    <div id="qActions" style="margin:8px 0"></div><div id="qRes"></div>
+    <button class="btn block" data-s="close" style="margin-top:8px">Cancel</button>`, (e) => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    const a = b.dataset.s, v = $('#q').value.trim();
+    if (a === 'close') closeSheet();
+    if (a === 'code') { closeSheet(); setItem(v, 'manual'); }
+    if (a === 'free') { closeSheet(); setFreeItem(v); }
+    if (a === 'pick') { const it = S.items[+b.dataset.i]; closeSheet(); setItem(it.barcode || it.sku, 'search', it); }
+  });
+  const q = $('#q');
+  const run = () => {
+    const v = q.value.trim(), lv = v.toLowerCase(), nv = norm(v);
+    let res = [];
+    if (v) {
+      for (let i = 0; i < S.items.length && res.length < 40; i++) {
+        const it = S.items[i];
+        if (norm(it.barcode).includes(nv) || norm(it.sku).includes(nv) || it.name.toLowerCase().includes(lv) || it.desc.toLowerCase().includes(lv)) res.push(i);
+      }
+    }
+    $('#qRes').innerHTML = res.map((i) => { const it = S.items[i]; return `<button class="res" data-s="pick" data-i="${i}"><div><b>${esc(it.name || it.sku || it.barcode)}</b></div><div class="code mono">${esc([it.barcode, it.sku].filter(Boolean).join(' · '))}</div></button>`; }).join('')
+      || (v ? `<div class="muted small">${S.items.length ? 'No match in the item list.' : 'No item list loaded.'}</div>` : '');
+    $('#qActions').innerHTML = v ? `<div class="row2"><button class="btn" data-s="code">Use as barcode</button><button class="btn" data-s="free">Count without barcode</button></div>` : '';
+  };
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); e.stopPropagation();
+    const v = q.value.trim(); if (!v) return;
+    const it = findItem(v);
+    closeSheet(); it ? setItem(v, 'manual', it) : setItem(v, 'manual');
+  });
+  run(); setTimeout(() => { const el = $('#q'); el && el.focus(); }, 50);
+}
+
+// ---------- Locations ----------
+function openLocations(title = 'Location') {
+  const cur = S.settings.location;
+  const render = (f = '') => {
+    const lf = f.toLowerCase();
+    const list = S.locations.filter((l) => l.toLowerCase().includes(lf));
+    $('#locList').innerHTML = list.map((l) => `<button data-l="${esc(l)}" class="${l === cur ? 'on' : ''}">${esc(l)}</button>`).join('')
+      || `<div class="muted small">${S.locations.length ? 'No match.' : 'No locations yet. Add one below.'}</div>`;
+    $('#locAdd').textContent = f && !S.locations.some((l) => l.toLowerCase() === lf) ? `+ Add "${f}"` : '+ Add new location';
+  };
+  openSheet(`<h2>${esc(title)}</h2>
+    <input id="locQ" class="input" placeholder="Filter or type a new location" autocomplete="off" style="margin-bottom:8px">
+    <button id="locAdd" class="btn block" data-a="add" style="margin-bottom:10px"></button>
+    <div id="locList" class="loclist"></div>
+    <button class="btn block" data-a="close">Cancel</button>`, async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a === 'close') { S.pendingSave = false; closeSheet(); return; }
+    let loc = b.dataset.l;
+    if (b.dataset.a === 'add') {
+      loc = $('#locQ').value.trim() || prompt('New location name')?.trim();
+      if (!loc) return;
+      if (!S.locations.some((l) => l.toLowerCase() === loc.toLowerCase())) { S.locations.push(loc); await store.set('locations', S.locations); renderSetup(); }
+      else loc = S.locations.find((l) => l.toLowerCase() === loc.toLowerCase());
+    }
+    if (loc == null) return;
+    S.settings.location = loc; await store.set('settings', S.settings);
+    closeSheet(); renderTop(); toast('Location: ' + loc);
+    if (S.pendingSave) { S.pendingSave = false; saveLine(); }
+  }, () => { S.pendingSave = false; });
+  const q = $('#locQ');
+  q.addEventListener('input', () => render(q.value.trim()));
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('#locAdd').click(); } });
+  render();
+}
+
+// ---------- Weight widget ----------
+function openWeight() {
+  const it = S.cur.item;
+  const st = { unit: 'g', sample: false };
+  const fromList = it && it.weight ? (S.settings.weightUnit === 'kg' ? it.weight * 1000 : it.weight) : null; // in grams
+  openSheet(`<h2>Count by weight</h2>
+    <div class="seg" id="wSeg" style="margin-bottom:6px"><button data-u="g" class="on">grams</button><button data-u="kg">kilograms</button></div>
+    <div id="wUnitBox">
+      <label class="f">Weight of one piece ${fromList != null ? '<span class="badge">from item list</span>' : ''}</label>
+      <input id="wUnitW" class="input" inputmode="decimal" placeholder="e.g. 2,4">
+      <button class="btn block small" data-w="sample" style="margin-top:6px">Weigh a sample instead (more accurate)</button>
+    </div>
+    <div id="wSampleBox" hidden>
+      <div class="row2">
+        <div><label class="f">Pieces in sample</label><input id="wSN" class="input" inputmode="numeric" placeholder="e.g. 20"></div>
+        <div><label class="f">Sample weight</label><input id="wSW" class="input" inputmode="decimal" placeholder="e.g. 48"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div><label class="f">Total weight</label><input id="wGross" class="input" inputmode="decimal"></div>
+      <div><label class="f">Container (tare)</label><input id="wTare" class="input" inputmode="decimal" placeholder="0"></div>
+    </div>
+    ${fromList != null ? '<p class="small muted">Item-list weight may include packaging. If the result looks off, weigh a sample.</p>' : ''}
+    <div class="card" style="margin-top:10px"><div class="kv"><div class="k">Pieces</div><div class="v" id="wOut">–</div></div></div>
+    <button class="btn primary big block" data-w="use" id="wUse" disabled>Use this count</button>
+    <button class="btn block" data-w="close" style="margin-top:8px">Cancel</button>`, (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.u) { setUnit(b.dataset.u); return; }
+    if (b.dataset.w === 'sample') { st.sample = true; $('#wSampleBox').hidden = false; $('#wUnitBox').hidden = true; calc(); }
+    if (b.dataset.w === 'close') closeSheet();
+    if (b.dataset.w === 'use') { const r = calc(); if (!r) return; S.cur.weight = r; S.cur.formula = ''; closeSheet(); renderQty(); }
+  });
+  const setUnit = (u) => {
+    const conv = (id) => { const v = parseNum($(id).value); if (v != null) $(id).value = fmt(u === 'kg' ? v / 1000 : v * 1000); };
+    if (u !== st.unit) ['#wUnitW', '#wSW', '#wGross', '#wTare'].forEach(conv);
+    st.unit = u; document.querySelectorAll('#wSeg button').forEach((x) => x.classList.toggle('on', x.dataset.u === u)); calc();
+  };
+  if (fromList != null) $('#wUnitW').value = fmt(fromList);
+  function calc() {
+    const gross = parseNum($('#wGross').value), tare = parseNum($('#wTare').value) || 0;
+    let unitW;
+    if (st.sample) { const n = parseNum($('#wSN').value), w = parseNum($('#wSW').value); unitW = n && w ? w / n : null; }
+    else unitW = parseNum($('#wUnitW').value);
+    if (!gross || !unitW || unitW <= 0 || gross - tare <= 0) { $('#wOut').textContent = '–'; $('#wUse').disabled = true; return null; }
+    const raw = (gross - tare) / unitW, qty = Math.round(raw);
+    $('#wOut').textContent = `${fmt(Math.round(raw * 10) / 10)} → ${qty}`; $('#wUse').disabled = false;
+    const u = st.unit;
+    const uw = Math.round(unitW * 10000) / 10000;
+    const expr = tare ? `(${fmt(gross)}-${fmt(tare)})/${fmt(uw)}` : `${fmt(gross)}/${fmt(uw)}`;
+    const note = `By weight (${u}): total ${fmt(gross)}, tare ${fmt(tare)}, ` + (st.sample ? `sample ${fmt(parseNum($('#wSN').value))} pcs = ${fmt(parseNum($('#wSW').value))}` : `unit ${fmt(uw)}`);
+    return { qty, expr, note };
+  }
+  ['#wUnitW', '#wSN', '#wSW', '#wGross', '#wTare'].forEach((id) => $(id).addEventListener('input', calc));
+  setTimeout(() => { const el = $(fromList != null ? '#wGross' : '#wUnitW'); el && el.focus(); }, 50);
+}
+
+// ---------- Edit line ----------
+function openEdit(id) {
+  const l = S.lines.find((x) => x.id === id); if (!l) return;
+  const locs = [...new Set([...S.locations, l.location].filter(Boolean))];
+  openSheet(`<h2>Edit line</h2>
+    <div class="small muted">${esc(stamp(new Date(l.ts)))} · ${esc(l.counter)} · ${esc(l.method)}</div>
+    <label class="f">Location</label>
+    <select id="eLoc" class="input">${locs.map((x) => `<option ${x === l.location ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <label class="f">Barcode</label><input id="eBc" class="input mono" value="${esc(l.barcode)}" autocapitalize="off">
+    <label class="f">Item name</label><input id="eName" class="input" value="${esc(l.name)}">
+    <label class="f">Count (formula)</label><input id="eF" class="input" value="${esc(l.formula)}" autocapitalize="off" autocomplete="off">
+    <div id="eRes" class="small" style="margin-top:4px"></div>
+    <label class="f">Note</label><input id="eNote" class="input" value="${esc(l.note)}">
+    <button class="btn primary big block" data-e="save" style="margin-top:14px">Save changes</button>
+    <div class="row2" style="margin-top:8px"><button class="btn danger" data-e="del">Delete line</button><button class="btn" data-e="close">Cancel</button></div>`, async (e) => {
+    const a = e.target.closest('[data-e]')?.dataset.e; if (!a) return;
+    if (a === 'close') closeSheet();
+    if (a === 'del') { if (confirm('Delete this line?')) { closeSheet(); undoLine(id, false); } }
+    if (a === 'save') {
+      const ev = evalExpr($('#eF').value);
+      if (!ev.ok) { toast('Check the count: ' + (ev.error || 'empty')); return; }
+      const bc = $('#eBc').value.trim();
+      if (bc !== l.barcode) { const it = findItem(bc); l.sku = it ? it.sku : ''; if (it && !$('#eName').value.trim()) $('#eName').value = it.name; }
+      Object.assign(l, { location: $('#eLoc').value, barcode: bc, name: $('#eName').value.trim(), formula: $('#eF').value.trim(), qty: ev.value, note: $('#eNote').value.trim(), edited: new Date().toISOString() });
+      S.meta.changedAt = l.edited; await persistLines(); closeSheet(); toast('Line updated'); renderAll();
+    }
+  });
+  const upd = () => { const ev = evalExpr($('#eF').value); $('#eRes').innerHTML = ev.ok ? `= <b>${fmt(ev.value)}</b>` : `<span style="color:var(--bad)">${esc(ev.error || '')}</span>`; };
+  $('#eF').addEventListener('input', upd); upd();
+}
+
+// ---------- Scanner ----------
+let stream = null, scanning = false, detector = null, lastRead = '', audioCtx = null, BD = null;
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'codabar', 'itf', 'qr_code', 'data_matrix'];
+async function loadDetector() {
+  if (detector) return detector;
+  const mod = await import('./vendor/barcode.js');
+  mod.prepareZXingModule({ overrides: { locateFile: (p, prefix) => p.endsWith('.wasm') ? new URL('vendor/zxing_reader.wasm', document.baseURI).href : prefix + p } });
+  BD = mod.BarcodeDetector;
+  detector = new BD({ formats: FORMATS });
+  return detector;
+}
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 1700; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.08);
+  } catch {}
+}
+async function openScanner() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+  $('#scanner').hidden = false; $('#scanMsg').textContent = 'Starting camera…'; lastRead = '';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) {
+    $('#scanMsg').textContent = 'Camera not available. Allow camera access in Settings, or type the code instead.';
+    return;
+  }
+  const v = $('#video'); v.srcObject = stream;
+  try { await v.play(); } catch {}
+  try { await loadDetector(); } catch (e) { $('#scanMsg').textContent = 'Scanner failed to load. Type the code instead.'; return; }
+  $('#scanMsg').textContent = 'Point at a barcode or QR code';
+  scanning = true; tick();
+}
+async function tick() {
+  if (!scanning) return;
+  const v = $('#video');
+  if (v.readyState >= 2) {
+    try {
+      const codes = await detector.detect(v);
+      if (codes.length) {
+        const c = codes[0], val = String(c.rawValue || '').trim();
+        const twoD = c.format === 'qr_code' || c.format === 'data_matrix';
+        if (val && (twoD || val === lastRead)) { scanning = false; beep(); try { navigator.vibrate && navigator.vibrate(60); } catch {} closeScanner(); setItem(val, 'scan'); return; }
+        lastRead = val;
+      }
+    } catch {}
+  }
+  setTimeout(tick, 120);
+}
+function closeScanner() {
+  scanning = false;
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  $('#video').srcObject = null; $('#scanner').hidden = true;
+}
+$('#scanCancel').onclick = closeScanner;
+$('#scanType').onclick = () => { closeScanner(); openSearch(); };
+
+// ---------- Lines view ----------
+function renderLines() {
+  const f = $('#lineFilter').value.trim().toLowerCase();
+  const list = [...S.lines].reverse().filter((l) => !f || [l.name, l.barcode, l.sku, l.location, l.note, l.formula].join(' ').toLowerCase().includes(f));
+  $('#linesTotal').textContent = S.lines.length ? `(${S.lines.length})` : '';
+  $('#linesList').innerHTML = list.map((l) => `<div class="li" data-id="${l.id}">
+      <div class="t">${esc(l.name || l.barcode || '(no name)')}</div><div class="q">${fmt(l.qty)}</div>
+      <div class="s">📍 ${esc(l.location)} · ${esc(prettyFormula(l.formula))} · ${timeOnly(l.ts)}${l.barcode && l.name ? ' · <span class="mono">' + esc(l.barcode) + '</span>' : ''}${l.note ? ' · ' + esc(l.note) : ''} ${l.edited ? '<span class="badge">edited</span>' : ''} ${l.method === 'weight' ? '<span class="badge">⚖</span>' : ''}</div>
+    </div>`).join('') || `<div class="muted">${S.lines.length ? 'No lines match.' : 'No lines yet.'}</div>`;
+}
+$('#linesList').addEventListener('click', (e) => { const li = e.target.closest('.li'); if (li) openEdit(li.dataset.id); });
+$('#lineFilter').addEventListener('input', renderLines);
+
+// ---------- Summary ----------
+let sumFilter = 'all';
+function aggregate() {
+  const g = new Map();
+  for (const l of S.lines) {
+    const k = lineKey(l);
+    if (!g.has(k)) { const it = lineItem(l); g.set(k, { key: k, it, name: it?.name || l.name || l.barcode || '(no name)', code: it?.barcode || it?.sku || l.barcode || '', qty: 0, lines: [], locs: new Set() }); }
+    const r = g.get(k); r.qty += l.qty; r.lines.push(l); r.locs.add(l.location);
+  }
+  const rows = [...g.values()].map((r) => {
+    r.qty = Math.round(r.qty * 1e6) / 1e6;
+    r.expected = r.it ? r.it.expected : null;
+    r.dev = r.expected != null ? Math.round((r.qty - r.expected) * 1e6) / 1e6 : null;
+    r.cat = !r.it ? 'unknown' : r.expected == null ? 'noexp' : r.dev === 0 ? 'ok' : (r.expected > 0 && Math.abs(r.dev) / r.expected * 100 <= S.settings.nearPct) ? 'near' : r.dev < 0 ? 'under' : 'over';
+    return r;
+  });
+  return rows;
+}
+function renderSummary() {
+  const el = $('#summaryBody');
+  if (!S.lines.length) { el.innerHTML = '<h2>Summary</h2><p class="muted">Nothing counted yet.</p>'; return; }
+  const rows = aggregate();
+  const cnt = (c) => rows.filter((r) => r.cat === c).length;
+  const locs = new Map();
+  for (const l of S.lines) { const x = locs.get(l.location) || { lines: 0, qty: 0 }; x.lines++; x.qty += l.qty; locs.set(l.location, x); }
+  const counted = new Set(rows.map((r) => r.key));
+  const notCounted = S.items.filter((it) => it.expected > 0 && !counted.has(it.key));
+  const ts = S.lines.map((l) => l.ts).sort();
+  const hasExp = S.master && S.master.map.expected >= 0;
+  const filters = [['all', 'All', rows.length], ['dev', 'Deviations', cnt('under') + cnt('over') + cnt('near')], ['ok', 'Spot on', cnt('ok')], ['under', 'Short', cnt('under')], ['over', 'Over', cnt('over')], ['near', 'Almost', cnt('near')], ['unknown', 'Not in list', cnt('unknown')]];
+  const show = rows.filter((r) => sumFilter === 'all' || r.cat === sumFilter || (sumFilter === 'dev' && ['under', 'over', 'near'].includes(r.cat)))
+    .sort((a, b) => Math.abs(b.dev ?? 0) - Math.abs(a.dev ?? 0) || a.name.localeCompare(b.name));
+  const devCls = (c) => c === 'ok' ? 'dev-ok' : c === 'near' ? 'dev-near' : (c === 'under' || c === 'over') ? 'dev-bad' : 'muted';
+  el.innerHTML = `
+    <div class="bar"><h2 style="margin:0">Summary</h2><button class="btn primary" data-act="export">Export CSV</button></div>
+    <div class="small muted" style="margin-bottom:8px">${esc(S.settings.counter)} · ${stamp(new Date(ts[0])).slice(0, 16)} → ${stamp(new Date(ts[ts.length - 1])).slice(11, 16)}</div>
+    <div class="stats">
+      <div class="stat"><b>${S.lines.length}</b><span>lines</span></div>
+      <div class="stat"><b>${rows.length}</b><span>items</span></div>
+      <div class="stat"><b>${locs.size}</b><span>locations</span></div>
+      ${hasExp ? `<div class="stat"><b class="dev-ok">${cnt('ok')}</b><span>spot on</span></div>
+      <div class="stat"><b class="dev-near">${cnt('near')}</b><span>almost (±${fmt(S.settings.nearPct)}%)</span></div>
+      <div class="stat"><b class="dev-bad">${cnt('under') + cnt('over')}</b><span>off</span></div>` : ''}
+    </div>
+    ${hasExp ? `<div class="notice" style="font-size:13px">Deviations compare against <b>your</b> lines only. If others counted the same item, the master sheet has the real picture.</div>` : ''}
+    <div class="filters">${filters.filter((f) => f[2] || f[0] === 'all').map((f) => `<button data-f="${f[0]}" class="${sumFilter === f[0] ? 'on' : ''}">${f[1]} ${f[2]}</button>`).join('')}</div>
+    <table class="sum"><thead><tr><th>Item</th><th class="n">Counted</th>${hasExp ? '<th class="n">Exp.</th><th class="n">Dev.</th>' : ''}</tr></thead><tbody>
+    ${show.map((r) => `<tr data-k="${esc(r.key)}"><td><div style="font-weight:600">${esc(r.name)}</div><div class="small muted mono">${esc(r.code)}</div><div class="small muted">${r.lines.length} line${r.lines.length > 1 ? 's' : ''} · ${[...r.locs].map(esc).join(', ')}</div></td>
+      <td class="n"><b>${fmt(r.qty)}</b></td>${hasExp ? `<td class="n">${r.expected != null ? fmt(r.expected) : '–'}</td><td class="n ${devCls(r.cat)}">${r.dev != null ? fmtSigned(r.dev) : (r.cat === 'unknown' ? 'new' : '–')}</td>` : ''}</tr>`).join('')}
+    </tbody></table>
+    <h3>By location</h3>
+    <table class="sum"><thead><tr><th>Location</th><th class="n">Lines</th><th class="n">Pieces</th></tr></thead><tbody>
+    ${[...locs.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.lines}</td><td class="n">${fmt(v.qty)}</td></tr>`).join('')}
+    </tbody></table>
+    ${hasExp && notCounted.length ? `<h3>In stock but not counted by you (${notCounted.length})</h3>
+      <p class="small muted" style="margin-top:0">Only relevant if you were meant to count the whole stock.</p>
+      <details><summary class="small" style="cursor:pointer">Show list</summary>
+      <table class="sum"><tbody>${notCounted.slice(0, 300).map((it) => `<tr><td>${esc(it.name || it.sku)}<div class="small muted mono">${esc(it.barcode || it.sku)}</div></td><td class="n">${fmt(it.expected)}</td></tr>`).join('')}</tbody></table>
+      ${notCounted.length > 300 ? `<p class="small muted">…and ${notCounted.length - 300} more</p>` : ''}</details>` : ''}
+    <div style="height:10px"></div>
+    <button class="btn primary big block" data-act="export">Export CSV</button>`;
+}
+$('#summaryBody').addEventListener('click', (e) => {
+  const f = e.target.closest('[data-f]'); if (f) { sumFilter = f.dataset.f; renderSummary(); return; }
+  const tr = e.target.closest('tr[data-k]');
+  if (tr) { $('#lineFilter').value = ''; const r = aggregate().find((x) => x.key === tr.dataset.k); if (r) { showTab('lines'); $('#lineFilter').value = r.code || r.name; renderLines(); } }
+});
+
+// ---------- Setup ----------
+function renderSetup() {
+  $('#counterName').value = S.settings.counter;
+  $('#optBlind').checked = S.settings.blind;
+  $('#optNear').value = fmt(S.settings.nearPct);
+  document.querySelectorAll('#csvSeg button').forEach((b) => b.classList.toggle('on', b.dataset.d === S.settings.delimiter));
+  document.querySelectorAll('#wUnitSeg button').forEach((b) => b.classList.toggle('on', b.dataset.u === S.settings.weightUnit));
+  if (document.activeElement !== $('#locText')) $('#locText').value = S.locations.join('\n');
+  const m = S.master;
+  $('#masterInfo').innerHTML = m ? `<b>${esc(m.fileName)}</b> · ${S.items.length} items · loaded ${stamp(new Date(m.loadedAt)).slice(0, 16)}${m.map.expected < 0 ? ' · <span style="color:var(--near)">no expected-qty column mapped</span>' : ''}` : 'No item list loaded. Counting still works; you just get no names or expected quantities.';
+  $('#masterClear').hidden = !m; $('#mapBox').hidden = !m;
+  if (m) {
+    $('#mapGrid').innerHTML = FIELDS.map(([f, label]) => `<div>${label}</div><select data-map="${f}"><option value="-1">— none —</option>${m.headers.map((h, i) => `<option value="${i}" ${m.map[f] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select>`).join('');
+  }
+  const exp = S.meta.exportedAt, chg = S.meta.changedAt;
+  $('#sessionInfo').textContent = S.lines.length
+    ? `${S.lines.length} lines since ${stamp(new Date(S.meta.startedAt || S.lines[0].ts)).slice(0, 16)}. ` + (exp && (!chg || exp >= chg) ? 'Exported, no changes since.' : 'Not exported since last change.')
+    : 'No lines yet.';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  $('#installHint').hidden = standalone;
+  $('#installHint').innerHTML = ios ? 'Install it: tap <b>Share</b> → <b>Add to Home Screen</b>. The installed app keeps your data safer than a Safari tab.' : 'Tip: install this app from the browser menu (Add to Home Screen / Install app).';
+}
+$('#counterName').addEventListener('change', async (e) => { S.settings.counter = e.target.value.trim(); await store.set('settings', S.settings); toast('Name saved'); });
+$('#optBlind').addEventListener('change', async (e) => { S.settings.blind = e.target.checked; await store.set('settings', S.settings); renderItem(); });
+$('#optNear').addEventListener('change', async (e) => { const v = parseNum(e.target.value); if (v != null && v >= 0) S.settings.nearPct = v; await store.set('settings', S.settings); renderSetup(); });
+$('#csvSeg').addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; S.settings.delimiter = b.dataset.d; await store.set('settings', S.settings); renderAll(); });
+$('#wUnitSeg').addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; S.settings.weightUnit = b.dataset.u; await store.set('settings', S.settings); renderSetup(); });
+$('#mapGrid').addEventListener('change', async (e) => {
+  const f = e.target.dataset.map; if (!f) return;
+  S.master.map[f] = +e.target.value; await store.set('master', S.master); buildItems(); renderAll();
+});
+$('#masterFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const text = await readText(file);
+  const rows = parseCSV(text);
+  if (rows.length < 2) { toast('That file looks empty'); return; }
+  const headers = rows[0].map((h) => h.trim());
+  S.master = { fileName: file.name, loadedAt: new Date().toISOString(), headers, rows: rows.slice(1), map: guessMap(headers) };
+  await store.set('master', S.master); buildItems(); renderAll();
+  toast(`${S.items.length} items loaded. Check the column mapping.`, 3000);
+  e.target.value = '';
+});
+async function readText(file) {
+  const buf = await file.arrayBuffer();
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes('�')) t = new TextDecoder('windows-1252').decode(buf); // old Excel exports
+  return t;
+}
+$('#masterClear').addEventListener('click', async () => { if (!confirm('Remove the item list from this phone?')) return; S.master = null; await store.set('master', null); buildItems(); renderAll(); });
+$('#locSave').addEventListener('click', async () => {
+  S.locations = [...new Set($('#locText').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean))];
+  await store.set('locations', S.locations); toast(`${S.locations.length} locations saved`); renderSetup();
+});
+$('#locFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const rows = parseCSV(await readText(file));
+  const vals = rows.map((r) => (r[0] || '').trim()).filter(Boolean);
+  if (vals.length && /^(location|lokation|placering|loc)$/i.test(vals[0])) vals.shift();
+  S.locations = [...new Set([...S.locations, ...vals])];
+  await store.set('locations', S.locations); renderSetup(); toast(`${S.locations.length} locations`); e.target.value = '';
+});
+$('#newCount').addEventListener('click', async () => {
+  if (!S.lines.length) { toast('Nothing to clear'); return; }
+  const exported = S.meta.exportedAt && (!S.meta.changedAt || S.meta.exportedAt >= S.meta.changedAt);
+  if (!exported && !confirm('You have NOT exported since the last change. Delete all lines anyway?')) return;
+  if (!confirm(`Delete all ${S.lines.length} lines from this phone and start a new count?`)) return;
+  S.lines = []; S.meta = { startedAt: null, changedAt: null, exportedAt: null };
+  await persistLines(); resetCur(); renderAll(); toast('New count started');
+});
+
+// ---------- Tabs & global events ----------
+function showTab(t) {
+  document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== 'v-' + t));
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'lines') renderLines();
+  if (t === 'summary') renderSummary();
+  if (t === 'setup') renderSetup();
+  if (t === 'count') renderCount();
+  window.scrollTo(0, 0);
+}
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-act="export"]')) exportCSV(); });
+$('#keypad').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) pressKey(b.dataset.k); });
+$('#scanBtn').addEventListener('click', () => { if (!S.settings.counter) { toast('Add your name in Setup first'); showTab('setup'); return; } openScanner(); });
+$('#searchBtn').addEventListener('click', () => openSearch());
+$('#locBtn').addEventListener('click', () => openLocations());
+$('#saveBtn').addEventListener('click', () => { if (!S.settings.counter) { toast('Add your name in Setup first'); showTab('setup'); return; } saveLine(); });
+$('#note').addEventListener('input', (e) => (S.cur.note = e.target.value));
+$('#note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); } });
+document.addEventListener('keydown', (e) => {
+  if ($('#v-count').hidden || !$('#sheetHost').hidden || !$('#scanner').hidden) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)) return;
+  const m = { '*': '×', x: '×', X: '×', '/': '÷', '-': '−', '+': '+', '(': '(', ')': ')', ',': ',', '.': ',', Backspace: '⌫', Escape: 'C' };
+  if (/^[0-9]$/.test(e.key)) pressKey(e.key);
+  else if (m[e.key]) { e.preventDefault(); pressKey(m[e.key]); }
+  else if (e.key === 'Enter') saveLine();
+});
+function renderAll() { renderTop(); renderItem(); renderQty(); renderLines(); if (!$('#v-summary').hidden) renderSummary(); renderSetup(); }
+
+// ---------- Boot ----------
+(async function boot() {
+  const [settings, master, locations, lines, meta] = await Promise.all(['settings', 'master', 'locations', 'lines', 'meta'].map((k) => store.get(k)));
+  if (settings) Object.assign(S.settings, settings);
+  S.master = master || null; S.locations = locations || []; S.lines = lines || []; if (meta) S.meta = meta;
+  buildItems(); renderKeypad(); renderAll();
+  showTab(S.settings.counter ? 'count' : 'setup');
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { try { navigator.serviceWorker.register('sw.js'); } catch {} }
+  window.__S = S;
+})();
+</script>
+</body>
+</html>

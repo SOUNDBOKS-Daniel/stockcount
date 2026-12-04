@@ -1,5 +1,5 @@
 // Offline cache for Stock Count. Bump VERSION when any file changes.
-const VERSION = 'stockcount-v4';
+const VERSION = 'stockcount-v5';
 const ASSETS = [
   './',
   './index.html',

@@ -195,20 +195,39 @@ table.sum td.n,table.sum th.n{text-align:right;white-space:nowrap}
   </div>
 
   <div class="card">
-    <h3 style="margin-top:0">Item list (CSV)</h3>
-    <div id="masterInfo" class="small muted"></div>
-    <div class="row" style="margin-top:8px">
-      <label class="btn primary" style="display:inline-block">Upload item list
-        <input id="masterFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
-      </label>
-      <button id="masterClear" class="btn" hidden>Remove</button>
+    <h3 style="margin-top:0">Item data</h3>
+    <div class="slot" data-slot="base">
+      <div class="row" style="justify-content:space-between"><b>Master file</b><span class="small muted">fixed, load once</span></div>
+      <div class="small muted info" style="margin-top:4px"></div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn " style="display:inline-block">Upload master file
+          <input class="lfile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+        </label>
+        <button class="btn lclear" hidden>Remove</button>
+      </div>
+      <details class="mapBox" hidden><summary class="small" style="cursor:pointer;margin-top:8px">Column mapping</summary>
+        <div class="map mapGrid" style="margin-top:6px"></div>
+        <label class="f">Weight column unit</label>
+        <div class="seg wseg"><button data-u="g">grams</button><button data-u="kg">kilograms</button></div>
+      </details>
     </div>
-    <div id="mapBox" hidden>
-      <p class="small muted">Check that each field points to the right column.</p>
-      <div id="mapGrid" class="map"></div>
-      <label class="f">Weight column unit</label>
-      <div class="seg" id="wUnitSeg"><button data-u="g">grams</button><button data-u="kg">kilograms</button></div>
+    <div style="border-top:1px dashed var(--line);margin:12px 0"></div>
+    <div class="slot" data-slot="master">
+      <div class="row" style="justify-content:space-between"><b>Count file</b><span class="small muted">this count, replaces the last</span></div>
+      <div class="small muted info" style="margin-top:4px"></div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn primary" style="display:inline-block">Upload count file
+          <input class="lfile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+        </label>
+        <button class="btn lclear" hidden>Remove</button>
+      </div>
+      <details class="mapBox" hidden><summary class="small" style="cursor:pointer;margin-top:8px">Column mapping</summary>
+        <div class="map mapGrid" style="margin-top:6px"></div>
+        <label class="f">Weight column unit</label>
+        <div class="seg wseg"><button data-u="g">grams</button><button data-u="kg">kilograms</button></div>
+      </details>
     </div>
+    <p class="small muted" style="margin:10px 0 0">The count file is laid over the master file, matched on SKU. Expected quantity comes from the count file only.</p>
   </div>
 
   <div class="card">
@@ -243,7 +262,7 @@ table.sum td.n,table.sum th.n{text-align:right;white-space:nowrap}
       <button id="newCount" class="btn danger">Start new count</button>
     </div>
   </div>
-  <p class="small muted" style="text-align:center">Stock Count v4 · data stays on this phone</p>
+  <p class="small muted" style="text-align:center">Stock Count v5 · data stays on this phone</p>
 </section>
 </main>
 
@@ -309,7 +328,8 @@ const store = (() => {
 // ---------- State ----------
 const S = {
   settings: { counter: '', delimiter: ';', blind: true, nearPct: 5, weightUnit: 'kg', location: '' },
-  master: null,        // { fileName, loadedAt, headers, rows, map }
+  master: null,        // count file (this session): { fileName, loadedAt, headers, rows, map, wUnit }
+  base: null,          // master file (fixed data), same shape
   items: [], index: new Map(),
   locations: [],
   lines: [],
@@ -333,20 +353,20 @@ function fmt(n) {
   const r = Math.round(n * 1000) / 1000;
   return String(r).replace('.', dec());
 }
-function cur() { const m = S.master; if (!m || !(m.map.cost >= 0)) return ''; const x = /\(([A-Za-z]{3})\)/.exec(m.headers[m.map.cost] || ''); return x ? x[1].toUpperCase() : ''; }
+function cur() { const m = [S.master, S.base].find((x) => x && x.map.cost >= 0); if (!m) return ''; const x = /\(([A-Za-z]{3})\)/.exec(m.headers[m.map.cost] || ''); return x ? x[1].toUpperCase() : ''; }
 function fmtMoney(n, signed) {
   if (n == null || isNaN(n)) return '';
   const a = Math.abs(n);
   const s = new Intl.NumberFormat(dec() === ',' ? 'da-DK' : 'en-GB', { minimumFractionDigits: a < 100 && a % 1 ? 2 : 0, maximumFractionDigits: a < 100 ? 2 : 0 }).format(a);
   return (signed ? (n > 0 ? '+' : n < 0 ? '−' : '±') : n < 0 ? '−' : '') + s + (cur() ? ' ' + cur() : '');
 }
-function listWeightG(it) { if (!it || !(it.weight > 0)) return null; return S.settings.weightUnit === 'kg' ? it.weight * 1000 : it.weight; }
+function listWeightG(it) { return it && it.weight > 0 ? it.weight : null; } // items hold grams
 function updatedWeightG(key) { let w = null; for (const l of S.lines) if (l.wStatus === 'updated' && l.wNew != null && lineKey(l) === key) w = l.wNew; return w; }
 function curKey() { const c = S.cur; return c.item ? c.item.key : c.barcode ? 'bc:' + norm(c.barcode) : 'free:' + String(c.name).trim().toLowerCase(); }
 function curWeightG() { const c = S.cur; if (c.wStatus === 'updated' && c.wNew != null) return c.wNew; const u = updatedWeightG(curKey()); return u != null ? u : listWeightG(c.item); }
 const fmtG = (g) => g == null ? '' : fmt(Math.round(g * 100) / 100) + ' g';
 const W_LABEL = { '': 'not considered', asis: 'used as is', updated: 'updated' };
-const hasCost = () => !!(S.master && S.master.map.cost >= 0);
+const hasCost = () => !!((S.master && S.master.map.cost >= 0) || (S.base && S.base.map.cost >= 0));
 function fmtSigned(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); }
 function pad(n) { return String(n).padStart(2, '0'); }
 function stamp(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
@@ -515,16 +535,37 @@ function guessMap(headers) {
   if (map.name < 0 && map.desc >= 0) { map.name = map.desc; }
   return map;
 }
+function listItems(m, withExpected) {
+  const g = (r, f) => (m.map[f] >= 0 ? String(r[m.map[f]] ?? '').trim() : '');
+  const unit = m.wUnit || S.settings.weightUnit || 'kg';
+  const out = [];
+  for (const r of m.rows) {
+    const w = parseNum(g(r, 'weight'));
+    const it = { barcode: g(r, 'barcode'), sku: g(r, 'sku'), name: g(r, 'name'), desc: g(r, 'desc'),
+      weight: w == null ? null : unit === 'kg' ? w * 1000 : w,
+      cost: m.map.cost >= 0 ? parseNum(g(r, 'cost')) : null,
+      expected: withExpected && m.map.expected >= 0 ? parseNum(g(r, 'expected')) : null };
+    if (it.barcode || it.sku || it.name) out.push(it);
+  }
+  return out;
+}
 function buildItems() {
   S.items = []; S.index = new Map();
-  const m = S.master; if (!m) return;
-  const g = (r, f) => (m.map[f] >= 0 ? String(r[m.map[f]] ?? '').trim() : '');
-  for (const r of m.rows) {
-    const it = { barcode: g(r, 'barcode'), sku: g(r, 'sku'), name: g(r, 'name'), desc: g(r, 'desc'),
-      weight: parseNum(g(r, 'weight')), cost: m.map.cost >= 0 ? parseNum(g(r, 'cost')) : null, expected: m.map.expected >= 0 ? parseNum(g(r, 'expected')) : null };
-    if (!it.barcode && !it.sku && !it.name) continue;
+  const bySku = new Map(), byBc = new Map();
+  const find = (it) => (it.sku && bySku.get(norm(it.sku))) || (it.barcode && byBc.get(norm(it.barcode))) || null;
+  const reg = (it) => { if (it.sku) bySku.set(norm(it.sku), it); if (it.barcode) byBc.set(norm(it.barcode), it); };
+  const add = (it, over) => {
+    const ex = find(it);
+    if (!ex) { S.items.push(it); reg(it); return; }
+    if (!over) return;
+    for (const f of ['barcode', 'sku', 'name', 'desc']) if (it[f]) ex[f] = it[f];
+    for (const f of ['weight', 'cost', 'expected']) if (it[f] != null) ex[f] = it[f];
+    reg(ex);
+  };
+  if (S.base) listItems(S.base, false).forEach((it) => add(it, false));
+  if (S.master) listItems(S.master, true).forEach((it) => add(it, true));
+  for (const it of S.items) {
     it.key = it.barcode ? 'bc:' + norm(it.barcode) : it.sku ? 'sku:' + norm(it.sku) : 'nm:' + it.name.toLowerCase();
-    S.items.push(it);
     if (it.barcode && !S.index.has(norm(it.barcode))) S.index.set(norm(it.barcode), it);
     if (it.sku && !S.index.has(norm(it.sku))) S.index.set(norm(it.sku), it);
   }
@@ -647,7 +688,7 @@ async function saveLine() {
   const note = c.weight ? [c.weight.note, c.note].filter(Boolean).join(' · ') : c.note;
   const line = {
     id: uid(), ts: new Date().toISOString(), counter: S.settings.counter, location: S.settings.location,
-    list: S.master ? S.master.fileName.replace(/\.(csv|txt)$/i, '') : '',
+    list: S.master ? S.master.fileName.replace(/\.(csv|txt)$/i, '') : S.base ? 'master only' : '',
     barcode: c.barcode, sku: c.sku, name: c.name || c.item?.name || '', formula, qty, note, method, edited: null,
     cost: c.item && c.item.cost != null ? c.item.cost : null,
     wList: listWeightG(c.item), wStatus: c.wStatus === 'asis' ? 'used as is' : c.wStatus === 'updated' ? 'updated' : 'not considered', wNew: c.wStatus === 'updated' ? c.wNew : null,
@@ -1116,14 +1157,19 @@ function renderSetup() {
   $('#optBlind').checked = S.settings.blind;
   $('#optNear').value = fmt(S.settings.nearPct);
   document.querySelectorAll('#csvSeg button').forEach((b) => b.classList.toggle('on', b.dataset.d === S.settings.delimiter));
-  document.querySelectorAll('#wUnitSeg button').forEach((b) => b.classList.toggle('on', b.dataset.u === S.settings.weightUnit));
   if (document.activeElement !== $('#locText')) $('#locText').value = S.locations.join('\n');
-  const m = S.master;
-  $('#masterInfo').innerHTML = m ? `<b>${esc(m.fileName)}</b> · ${S.items.length} items · loaded ${stamp(new Date(m.loadedAt)).slice(0, 16)}${m.map.expected < 0 ? ' · <span style="color:var(--near)">no expected-qty column mapped</span>' : ''}` : 'No item list loaded. Counting still works; you just get no names or expected quantities.';
-  $('#masterClear').hidden = !m; $('#mapBox').hidden = !m;
-  if (m) {
-    $('#mapGrid').innerHTML = FIELDS.map(([f, label]) => `<div>${label}</div><select data-map="${f}"><option value="-1">— none —</option>${m.headers.map((h, i) => `<option value="${i}" ${m.map[f] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select>`).join('');
+  for (const el of document.querySelectorAll('.slot')) {
+    const key = el.dataset.slot, m = S[key];
+    const empty = key === 'base' ? 'Not loaded. Names, weights and costs that rarely change.' : 'Not loaded. On hand and cost for this count. Without it you count blind, with no expected quantity.';
+    el.querySelector('.info').innerHTML = m ? `<b>${esc(m.fileName)}</b> · ${m.rows.length} rows · loaded ${stamp(new Date(m.loadedAt)).slice(0, 16)}${key === 'master' && m.map.expected < 0 ? ' · <span style="color:var(--near)">no expected-qty column</span>' : ''}` : empty;
+    el.querySelector('.lclear').hidden = !m; el.querySelector('.mapBox').hidden = !m;
+    if (m) {
+      const fields = key === 'base' ? FIELDS.filter(([f]) => f !== 'expected') : FIELDS;
+      el.querySelector('.mapGrid').innerHTML = fields.map(([f, label]) => `<div>${label}</div><select data-map="${f}"><option value="-1">— none —</option>${m.headers.map((h, i) => `<option value="${i}" ${m.map[f] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select>`).join('');
+      el.querySelectorAll('.wseg button').forEach((b) => b.classList.toggle('on', b.dataset.u === (m.wUnit || S.settings.weightUnit)));
+    }
   }
+  $('#itemsInfo') && ($('#itemsInfo').textContent = '');
   const exp = S.meta.exportedAt, chg = S.meta.changedAt;
   $('#sessionInfo').textContent = S.lines.length
     ? `${S.lines.length} lines since ${stamp(new Date(S.meta.startedAt || S.lines[0].ts)).slice(0, 16)}. ` + (exp && (!chg || exp >= chg) ? 'Exported, no changes since.' : 'Not exported since last change.')
@@ -1137,33 +1183,35 @@ $('#counterName').addEventListener('change', async (e) => { S.settings.counter =
 $('#optBlind').addEventListener('change', async (e) => { S.settings.blind = e.target.checked; await store.set('settings', S.settings); renderItem(); });
 $('#optNear').addEventListener('change', async (e) => { const v = parseNum(e.target.value); if (v != null && v >= 0) S.settings.nearPct = v; await store.set('settings', S.settings); renderSetup(); });
 $('#csvSeg').addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; S.settings.delimiter = b.dataset.d; await store.set('settings', S.settings); renderAll(); });
-$('#wUnitSeg').addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; S.settings.weightUnit = b.dataset.u; await store.set('settings', S.settings); renderSetup(); });
-$('#mapGrid').addEventListener('change', async (e) => {
-  const f = e.target.dataset.map; if (!f) return;
-  S.master.map[f] = +e.target.value; await store.set('master', S.master); buildItems(); renderAll();
-});
-$('#masterFile').addEventListener('change', async (e) => {
-  const file = e.target.files[0]; if (!file) return;
-  const text = await readText(file);
-  const rows = parseCSV(text);
-  if (rows.length < 2) { toast('That file looks empty'); return; }
-  const headers = rows[0].map((h) => h.trim());
-  S.master = { fileName: file.name, loadedAt: new Date().toISOString(), headers, rows: rows.slice(1), map: guessMap(headers) };
-  const wh = S.master.map.weight >= 0 ? headers[S.master.map.weight].toLowerCase() : '';
-  if (/\(g\)|gram/.test(wh)) S.settings.weightUnit = 'g';
-  else if (/\(kg\)|kilo/.test(wh)) S.settings.weightUnit = 'kg';
-  await store.set('settings', S.settings);
-  await store.set('master', S.master); buildItems(); renderAll();
-  toast(`${S.items.length} items loaded. Check the column mapping.`, 3000);
-  e.target.value = '';
-});
+for (const el of document.querySelectorAll('.slot')) {
+  const key = el.dataset.slot;
+  el.querySelector('.wseg').addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b || !S[key]) return; S[key].wUnit = b.dataset.u; await store.set(key, S[key]); buildItems(); renderAll(); });
+  el.querySelector('.mapGrid').addEventListener('change', async (e) => { const f = e.target.dataset.map; if (!f) return; S[key].map[f] = +e.target.value; await store.set(key, S[key]); buildItems(); renderAll(); });
+  el.querySelector('.lclear').addEventListener('click', async () => {
+    if (!confirm(key === 'base' ? 'Remove the master file from this phone?' : 'Remove the count file from this phone?')) return;
+    S[key] = null; await store.set(key, null); buildItems(); renderAll();
+  });
+  el.querySelector('.lfile').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const rows = parseCSV(await readText(file));
+    if (rows.length < 2) { toast('That file looks empty'); return; }
+    const headers = rows[0].map((h) => h.trim());
+    const map = guessMap(headers);
+    if (key === 'base') map.expected = -1;
+    const wh = map.weight >= 0 ? headers[map.weight].toLowerCase() : '';
+    const wUnit = /\(g\)|gram/.test(wh) ? 'g' : /\(kg\)|kilo/.test(wh) ? 'kg' : S.settings.weightUnit || 'kg';
+    S[key] = { fileName: file.name, loadedAt: new Date().toISOString(), headers, rows: rows.slice(1), map, wUnit };
+    await store.set(key, S[key]); buildItems(); renderAll();
+    toast(`${key === 'base' ? 'Master file' : 'Count file'}: ${rows.length - 1} rows. ${S.items.length} items in total.`, 3000);
+    e.target.value = '';
+  });
+}
 async function readText(file) {
   const buf = await file.arrayBuffer();
   let t = new TextDecoder('utf-8').decode(buf);
   if (t.includes('�')) t = new TextDecoder('windows-1252').decode(buf); // old Excel exports
   return t;
 }
-$('#masterClear').addEventListener('click', async () => { if (!confirm('Remove the item list from this phone?')) return; S.master = null; await store.set('master', null); buildItems(); renderAll(); });
 $('#locSave').addEventListener('click', async () => {
   S.locations = [...new Set($('#locText').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean))];
   await store.set('locations', S.locations); toast(`${S.locations.length} locations saved`); renderSetup();
@@ -1216,7 +1264,8 @@ function renderAll() { renderTop(); renderItem(); renderQty(); renderLines(); if
 
 // ---------- Boot ----------
 (async function boot() {
-  const [settings, master, locations, lines, meta] = await Promise.all(['settings', 'master', 'locations', 'lines', 'meta'].map((k) => store.get(k)));
+  const [settings, master, locations, lines, meta, base] = await Promise.all(['settings', 'master', 'locations', 'lines', 'meta', 'base'].map((k) => store.get(k)));
+  S.base = base || null;
   if (settings) Object.assign(S.settings, settings);
   S.master = master || null; S.locations = locations || []; S.lines = lines || []; if (meta) S.meta = meta;
   buildItems(); renderKeypad(); renderAll();

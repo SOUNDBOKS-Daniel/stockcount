@@ -67,6 +67,11 @@ label.f{display:block;margin:10px 0 4px;font-size:13px;color:var(--muted);font-w
 .keypad button{height:50px;border-radius:12px;border:1px solid var(--line);background:var(--key);font-size:22px;font-weight:600;touch-action:manipulation}
 .keypad button.op{background:var(--key-op)}
 .keypad button:active{transform:scale(.96)}
+.wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:14px}
+.wrow .wb{display:flex;gap:6px;flex-shrink:0}
+.mini{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;font-size:13px;font-weight:700}
+.mini.on{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.mini.upd{background:var(--near-bg);border-color:var(--near);color:var(--near)}
 .notewrap{display:flex;gap:8px;margin-bottom:10px}
 .save{background:var(--ink);color:var(--bg);border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;width:100%}
 
@@ -238,7 +243,7 @@ table.sum td.n,table.sum th.n{text-align:right;white-space:nowrap}
       <button id="newCount" class="btn danger">Start new count</button>
     </div>
   </div>
-  <p class="small muted" style="text-align:center">Stock Count v3 · data stays on this phone</p>
+  <p class="small muted" style="text-align:center">Stock Count v4 · data stays on this phone</p>
 </section>
 </main>
 
@@ -309,7 +314,7 @@ const S = {
   locations: [],
   lines: [],
   meta: { startedAt: null, changedAt: null, exportedAt: null },
-  cur: { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null },
+  cur: { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null, wStatus: '', wNew: null },
   lastSavedId: null,
   pendingSave: false,
 };
@@ -335,6 +340,12 @@ function fmtMoney(n, signed) {
   const s = new Intl.NumberFormat(dec() === ',' ? 'da-DK' : 'en-GB', { minimumFractionDigits: a < 100 && a % 1 ? 2 : 0, maximumFractionDigits: a < 100 ? 2 : 0 }).format(a);
   return (signed ? (n > 0 ? '+' : n < 0 ? '−' : '±') : n < 0 ? '−' : '') + s + (cur() ? ' ' + cur() : '');
 }
+function listWeightG(it) { if (!it || !(it.weight > 0)) return null; return S.settings.weightUnit === 'kg' ? it.weight * 1000 : it.weight; }
+function updatedWeightG(key) { let w = null; for (const l of S.lines) if (l.wStatus === 'updated' && l.wNew != null && lineKey(l) === key) w = l.wNew; return w; }
+function curKey() { const c = S.cur; return c.item ? c.item.key : c.barcode ? 'bc:' + norm(c.barcode) : 'free:' + String(c.name).trim().toLowerCase(); }
+function curWeightG() { const c = S.cur; if (c.wStatus === 'updated' && c.wNew != null) return c.wNew; const u = updatedWeightG(curKey()); return u != null ? u : listWeightG(c.item); }
+const fmtG = (g) => g == null ? '' : fmt(Math.round(g * 100) / 100) + ' g';
+const W_LABEL = { '': 'not considered', asis: 'used as is', updated: 'updated' };
 const hasCost = () => !!(S.master && S.master.map.cost >= 0);
 function fmtSigned(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); }
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -449,13 +460,14 @@ function csvCell(v) {
 }
 function buildCSV() {
   const d = S.settings.delimiter;
-  const head = ['Line ID', 'Counter', 'Timestamp', 'Item list', 'Location', 'Barcode', 'SKU', 'Item name', 'Formula', 'Qty', 'Std cost', 'Value', 'Note', 'Method', 'Edited'];
+  const head = ['Line ID', 'Counter', 'Timestamp', 'Item list', 'Location', 'Scanned code', 'SKU', 'Item name', 'Formula', 'Qty', 'Std cost', 'Value', 'Weight in list (g)', 'Weight status', 'New weight (g)', 'Note', 'Method', 'Edited'];
   const out = [head.map(csvCell).join(d)];
   const lines = [...S.lines].sort((a, b) => a.ts.localeCompare(b.ts));
   for (const l of lines) {
     out.push([
       l.id, l.counter, stamp(new Date(l.ts)), l.list || '', l.location, l.barcode, l.sku, l.name,
-      String(l.formula).replace(/[*×X]/g, 'x'), fmt(l.qty), lineCost(l) != null ? fmtPlain(lineCost(l)) : '', lineCost(l) != null ? fmtPlain(Math.round(l.qty * lineCost(l) * 100) / 100) : '', l.note, l.method, l.edited ? stamp(new Date(l.edited)) : '',
+      String(l.formula).replace(/[*×X]/g, 'x'), fmt(l.qty), lineCost(l) != null ? fmtPlain(lineCost(l)) : '', lineCost(l) != null ? fmtPlain(Math.round(l.qty * lineCost(l) * 100) / 100) : '',
+      l.wList != null ? fmtPlain(l.wList) : '', l.wStatus || 'not considered', l.wNew != null ? fmtPlain(l.wNew) : '', l.note, l.method, l.edited ? stamp(new Date(l.edited)) : '',
     ].map(csvCell).join(d));
   }
   return '﻿' + out.join('\r\n') + '\r\n';
@@ -560,10 +572,10 @@ function renderItem() {
   if (!c.source) { b.innerHTML = '<div class="muted">No item yet. Scan a barcode or QR code, or search the item list.</div>'; return; }
   const it = c.item;
   let h = `<div class="name">${esc(c.name || it?.name || (c.barcode ? 'Unknown item' : 'Item without barcode'))}</div>`;
-  const codes = [c.barcode && `Barcode <span class="mono">${esc(c.barcode)}</span>`, c.sku && c.sku !== c.barcode && `SKU <span class="mono">${esc(c.sku)}</span>`].filter(Boolean).join(' · ');
+  const codes = [c.barcode && `${c.source === 'scan' || c.source === 'manual' ? 'Scanned' : 'Barcode'} <span class="mono">${esc(c.barcode)}</span>`, c.sku && c.sku !== c.barcode && `SKU <span class="mono">${esc(c.sku)}</span>`].filter(Boolean).join(' · ');
   if (codes) h += `<div class="code">${codes}</div>`;
   if (it) {
-    const meta = [it.cost != null && hasCost() && `Std cost ${fmtMoney(it.cost)}`, it.weight != null && `Weight ${String(Math.round(it.weight * 1e6) / 1e6).replace('.', dec())} ${S.settings.weightUnit}`, it.desc && it.desc !== it.name && esc(it.desc)].filter(Boolean).join(' · ');
+    const meta = [hasCost() && (it.cost > 0 ? `Std cost ${fmtMoney(it.cost)}` : 'No std cost'), it.desc && it.desc !== it.name && esc(it.desc)].filter(Boolean).join(' · ');
     if (meta) h += `<div class="meta">${meta}</div>`;
     if (!S.settings.blind && it.expected != null) h += `<div class="meta"><b>Expected: ${fmt(it.expected)}</b></div>`;
     const prev = countedSoFar(it.key);
@@ -573,6 +585,17 @@ function renderItem() {
   } else {
     h += `<div class="warn">Counted without barcode. Add details in the note.</div>`;
   }
+  const lw = listWeightG(it), prevUpd = updatedWeightG(curKey());
+  let wt;
+  if (c.wStatus === 'updated') wt = `Weight <b>${fmtG(c.wNew)}</b> <span class="badge">new</span>${lw != null ? ` <span class="muted">list ${fmtG(lw)}</span>` : ''}`;
+  else if (prevUpd != null) wt = `Weight <b>${fmtG(prevUpd)}</b> <span class="badge">updated earlier</span>`;
+  else if (lw != null) wt = `Weight <b>${fmtG(lw)}</b>`;
+  else wt = `Weight <b class="muted">missing</b>`;
+  const showAsIs = c.wStatus !== 'updated' && (lw != null || prevUpd != null);
+  h += `<div class="wrow"><span>${wt}</span><span class="wb">
+    ${showAsIs ? `<button class="mini ${c.wStatus === 'asis' ? 'on' : ''}" data-wt="asis">${c.wStatus === 'asis' ? '✓ Correct' : 'Correct'}</button>` : ''}
+    ${c.wStatus === 'updated' ? `<button class="mini upd" data-wt="upd">Change</button><button class="mini" data-wt="clear">Undo</button>` : `<button class="mini" data-wt="upd">${lw != null || prevUpd != null ? 'Update' : 'Add weight'}</button>`}
+  </span></div>`;
   b.innerHTML = h;
 }
 function countedSoFar(key, excludeId) {
@@ -592,18 +615,18 @@ function setItem(code, source, item) {
   code = String(code || '').trim();
   const it = item || findItem(code);
   S.cur.item = it;
-  S.cur.barcode = it ? (it.barcode || (source === 'scan' || source === 'manual' ? code : '')) : code;
+  S.cur.barcode = (source === 'scan' || source === 'manual') ? code : (it ? it.barcode || '' : code);
   S.cur.sku = it ? it.sku : '';
   S.cur.name = it ? it.name : '';
-  S.cur.source = source;
+  S.cur.source = source; S.cur.wStatus = ''; S.cur.wNew = null;
   renderItem();
 }
 function setFreeItem(name) {
-  S.cur.item = null; S.cur.barcode = ''; S.cur.sku = ''; S.cur.name = name.trim(); S.cur.source = 'free';
+  S.cur.item = null; S.cur.barcode = ''; S.cur.sku = ''; S.cur.name = name.trim(); S.cur.source = 'free'; S.cur.wStatus = ''; S.cur.wNew = null;
   renderItem();
 }
 function resetCur() {
-  S.cur = { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null };
+  S.cur = { item: null, barcode: '', sku: '', name: '', source: '', formula: '', note: '', weight: null, wStatus: '', wNew: null };
   renderCount();
 }
 
@@ -627,6 +650,7 @@ async function saveLine() {
     list: S.master ? S.master.fileName.replace(/\.(csv|txt)$/i, '') : '',
     barcode: c.barcode, sku: c.sku, name: c.name || c.item?.name || '', formula, qty, note, method, edited: null,
     cost: c.item && c.item.cost != null ? c.item.cost : null,
+    wList: listWeightG(c.item), wStatus: c.wStatus === 'asis' ? 'used as is' : c.wStatus === 'updated' ? 'updated' : 'not considered', wNew: c.wStatus === 'updated' ? c.wNew : null,
   };
   S.lines.push(line);
   if (!S.meta.startedAt) S.meta.startedAt = line.ts;
@@ -698,7 +722,8 @@ async function undoLine(id, restore) {
   S.meta.changedAt = new Date().toISOString();
   await persistLines();
   if (restore) {
-    S.cur = { item: lineItem(l), barcode: l.barcode, sku: l.sku, name: l.name, source: l.method === 'weight' ? 'manual' : l.method, formula: l.method === 'weight' ? '' : l.formula, note: l.method === 'weight' ? '' : l.note, weight: null };
+    S.cur = { item: lineItem(l), barcode: l.barcode, sku: l.sku, name: l.name, source: l.method === 'weight' ? 'manual' : l.method, formula: l.method === 'weight' ? '' : l.formula, note: l.method === 'weight' ? '' : l.note, weight: null,
+      wStatus: l.wStatus === 'updated' ? 'updated' : l.wStatus === 'used as is' ? 'asis' : '', wNew: l.wNew ?? null };
     showTab('count'); renderCount();
   }
   toast('Line removed'); renderAll();
@@ -793,15 +818,52 @@ function openLocations(title = 'Location') {
   render();
 }
 
+// ---------- Item weight check ----------
+$('#itemBody').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wt]'); if (!b) return;
+  const a = b.dataset.wt;
+  if (a === 'asis') { S.cur.wStatus = S.cur.wStatus === 'asis' ? '' : 'asis'; renderItem(); }
+  if (a === 'clear') { S.cur.wStatus = ''; S.cur.wNew = null; renderItem(); }
+  if (a === 'upd') openWeightUpdate();
+});
+function openWeightUpdate() {
+  const lw = listWeightG(S.cur.item);
+  openSheet(`<h2>${lw != null ? 'Update' : 'Add'} item weight</h2>
+    <p class="small muted" style="margin-top:0">${esc(S.cur.name || S.cur.barcode || 'Item')} · list weight ${lw != null ? fmtG(lw) : 'missing'}. The new weight goes into the CSV so accounting can update NetSuite.</p>
+    <label class="f">Weight of one piece (g)</label>
+    <input id="nwOne" class="input" inputmode="decimal" placeholder="e.g. 1850" value="${S.cur.wNew != null ? fmt(S.cur.wNew) : ''}">
+    <p class="small muted" style="margin:10px 0 0">Or weigh several pieces together (more accurate for small parts):</p>
+    <div class="row2">
+      <div><label class="f">Pieces</label><input id="nwN" class="input" inputmode="numeric"></div>
+      <div><label class="f">Total weight (g)</label><input id="nwW" class="input" inputmode="decimal"></div>
+    </div>
+    <div class="card" style="margin-top:10px"><div class="kv"><div class="k">New weight per piece</div><div class="v" id="nwOut">–</div></div></div>
+    <button class="btn primary big block" data-nw="save" id="nwSave" disabled>Save weight</button>
+    <button class="btn block" data-nw="close" style="margin-top:8px">Cancel</button>`, (e) => {
+    const b = e.target.closest('[data-nw]'); if (!b) return;
+    if (b.dataset.nw === 'close') closeSheet();
+    if (b.dataset.nw === 'save') { const g = calc(); if (g == null) return; S.cur.wStatus = 'updated'; S.cur.wNew = g; closeSheet(); renderItem(); toast('New weight noted for this line'); }
+  });
+  function calc() {
+    const n = parseNum($('#nwN').value), w = parseNum($('#nwW').value), one = parseNum($('#nwOne').value);
+    const g = n && w ? w / n : one;
+    const ok = g != null && g > 0;
+    $('#nwOut').textContent = ok ? fmtG(g) : '–'; $('#nwSave').disabled = !ok;
+    return ok ? Math.round(g * 100) / 100 : null;
+  }
+  ['#nwOne', '#nwN', '#nwW'].forEach((id) => $(id).addEventListener('input', calc));
+  calc(); setTimeout(() => { const el = $('#nwOne'); el && el.focus(); }, 50);
+}
+
 // ---------- Weight widget ----------
 function openWeight() {
   const it = S.cur.item;
   const st = { unit: 'g', sample: false };
-  const fromList = it && it.weight ? (S.settings.weightUnit === 'kg' ? it.weight * 1000 : it.weight) : null; // in grams
+  const fromList = curWeightG(); // in grams: new weight, earlier update, or item list
   openSheet(`<h2>Count by weight</h2>
     <div class="seg" id="wSeg" style="margin-bottom:6px"><button data-u="g" class="on">grams</button><button data-u="kg">kilograms</button></div>
     <div id="wUnitBox">
-      <label class="f">Weight of one piece ${fromList != null ? '<span class="badge">from item list</span>' : ''}</label>
+      <label class="f">Weight of one piece ${fromList != null ? `<span class="badge">${S.cur.wStatus === 'updated' || updatedWeightG(curKey()) != null ? 'updated' : 'from item list'}</span>` : ''}</label>
       <input id="wUnitW" class="input" inputmode="decimal" placeholder="e.g. 2,4">
       <button class="btn block small" data-w="sample" style="margin-top:6px">Weigh a sample instead (more accurate)</button>
     </div>
@@ -810,6 +872,7 @@ function openWeight() {
         <div><label class="f">Pieces in sample</label><input id="wSN" class="input" inputmode="numeric" placeholder="e.g. 20"></div>
         <div><label class="f">Sample weight</label><input id="wSW" class="input" inputmode="decimal" placeholder="e.g. 48"></div>
       </div>
+      <label class="toggle small"><span>Report sample weight as the item's new weight</span><input id="wReport" type="checkbox"></label>
     </div>
     <div class="row2">
       <div><label class="f">Total weight</label><input id="wGross" class="input" inputmode="decimal"></div>
@@ -823,7 +886,13 @@ function openWeight() {
     if (b.dataset.u) { setUnit(b.dataset.u); return; }
     if (b.dataset.w === 'sample') { st.sample = true; $('#wSampleBox').hidden = false; $('#wUnitBox').hidden = true; calc(); }
     if (b.dataset.w === 'close') closeSheet();
-    if (b.dataset.w === 'use') { const r = calc(); if (!r) return; S.cur.weight = r; S.cur.formula = ''; closeSheet(); renderQty(); }
+    if (b.dataset.w === 'use') {
+      const r = calc(); if (!r) return; S.cur.weight = r; S.cur.formula = '';
+      if (st.sample && $('#wReport').checked) { S.cur.wStatus = 'updated'; S.cur.wNew = r.unitG; }
+      else if (!st.sample && S.cur.wStatus === '' && fromList != null && Math.abs(r.unitG - fromList) < 0.005) S.cur.wStatus = 'asis';
+      else if (!st.sample && S.cur.wStatus !== 'updated' && (fromList == null || Math.abs(r.unitG - fromList) >= 0.005)) { S.cur.wStatus = 'updated'; S.cur.wNew = r.unitG; }
+      closeSheet(); renderQty(); renderItem();
+    }
   });
   const setUnit = (u) => {
     const conv = (id) => { const v = parseNum($(id).value); if (v != null) $(id).value = fmt(u === 'kg' ? v / 1000 : v * 1000); };
@@ -843,7 +912,7 @@ function openWeight() {
     const uw = Math.round(unitW * 10000) / 10000;
     const expr = tare ? `(${fmt(gross)}-${fmt(tare)})/${fmt(uw)}` : `${fmt(gross)}/${fmt(uw)}`;
     const note = `By weight (${u}): total ${fmt(gross)}, tare ${fmt(tare)}, ` + (st.sample ? `sample ${fmt(parseNum($('#wSN').value))} pcs = ${fmt(parseNum($('#wSW').value))}` : `unit ${fmt(uw)}`);
-    return { qty, expr, note };
+    return { qty, expr, note, unitG: Math.round((u === 'kg' ? unitW * 1000 : unitW) * 100) / 100 };
   }
   ['#wUnitW', '#wSN', '#wSW', '#wGross', '#wTare'].forEach((id) => $(id).addEventListener('input', calc));
   setTimeout(() => { const el = $(fromList != null ? '#wGross' : '#wUnitW'); el && el.focus(); }, 50);
@@ -857,10 +926,14 @@ function openEdit(id) {
     <div class="small muted">${esc(stamp(new Date(l.ts)))} · ${esc(l.counter)} · ${esc(l.method)}</div>
     <label class="f">Location</label>
     <select id="eLoc" class="input">${locs.map((x) => `<option ${x === l.location ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-    <label class="f">Barcode</label><input id="eBc" class="input mono" value="${esc(l.barcode)}" autocapitalize="off">
+    <label class="f">Scanned code</label><input id="eBc" class="input mono" value="${esc(l.barcode)}" autocapitalize="off">
     <label class="f">Item name</label><input id="eName" class="input" value="${esc(l.name)}">
     <label class="f">Count (formula)</label><input id="eF" class="input" value="${esc(l.formula)}" autocapitalize="off" autocomplete="off">
     <div id="eRes" class="small" style="margin-top:4px"></div>
+    <div class="row2">
+      <div><label class="f">Weight status</label><select id="eWs" class="input">${['not considered', 'used as is', 'updated'].map((x) => `<option ${x === (l.wStatus || 'not considered') ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div><label class="f">New weight (g)</label><input id="eWn" class="input" inputmode="decimal" value="${l.wNew != null ? fmt(l.wNew) : ''}" placeholder="${l.wList != null ? 'list ' + fmt(l.wList) : 'missing'}"></div>
+    </div>
     <label class="f">Note</label><input id="eNote" class="input" value="${esc(l.note)}">
     <button class="btn primary big block" data-e="save" style="margin-top:14px">Save changes</button>
     <div class="row2" style="margin-top:8px"><button class="btn danger" data-e="del">Delete line</button><button class="btn" data-e="close">Cancel</button></div>`, async (e) => {
@@ -872,6 +945,9 @@ function openEdit(id) {
       if (!ev.ok) { toast('Check the count: ' + (ev.error || 'empty')); return; }
       const bc = $('#eBc').value.trim();
       if (bc !== l.barcode) { const it = findItem(bc); l.sku = it ? it.sku : ''; l.cost = it && it.cost != null ? it.cost : null; if (it && !$('#eName').value.trim()) $('#eName').value = it.name; }
+      const ws = $('#eWs').value, wn = parseNum($('#eWn').value);
+      if (ws === 'updated' && !(wn > 0)) { toast('Enter the new weight in grams'); return; }
+      l.wStatus = ws; l.wNew = ws === 'updated' ? wn : null;
       Object.assign(l, { location: $('#eLoc').value, barcode: bc, name: $('#eName').value.trim(), formula: $('#eF').value.trim(), qty: ev.value, note: $('#eNote').value.trim(), edited: new Date().toISOString() });
       S.meta.changedAt = l.edited; await persistLines(); closeSheet(); toast('Line updated'); renderAll();
     }
@@ -922,7 +998,7 @@ async function tick() {
     try {
       const codes = await detector.detect(v);
       if (codes.length) {
-        const c = codes[0], val = String(c.rawValue || '').trim();
+        const c = codes[0], val = String(c.rawValue || '').trim().replace(/^\*+|\*+$/g, '');
         const twoD = c.format === 'qr_code' || c.format === 'data_matrix';
         if (val && (twoD || val === lastRead)) { scanning = false; beep(); try { navigator.vibrate && navigator.vibrate(60); } catch {} closeScanner(); setItem(val, 'scan'); return; }
         lastRead = val;
@@ -946,7 +1022,7 @@ function renderLines() {
   $('#linesTotal').textContent = S.lines.length ? `(${S.lines.length})` : '';
   $('#linesList').innerHTML = list.map((l) => `<div class="li" data-id="${l.id}">
       <div class="t">${esc(l.name || l.barcode || '(no name)')}</div><div class="q">${fmt(l.qty)}</div>
-      <div class="s">📍 ${esc(l.location)} · ${esc(prettyFormula(l.formula))} · ${timeOnly(l.ts)}${l.barcode && l.name ? ' · <span class="mono">' + esc(l.barcode) + '</span>' : ''}${l.note ? ' · ' + esc(l.note) : ''} ${l.edited ? '<span class="badge">edited</span>' : ''} ${l.method === 'weight' ? '<span class="badge">⚖</span>' : ''}</div>
+      <div class="s">📍 ${esc(l.location)} · ${esc(prettyFormula(l.formula))} · ${timeOnly(l.ts)}${l.barcode && l.name ? ' · <span class="mono">' + esc(l.barcode) + '</span>' : ''}${l.note ? ' · ' + esc(l.note) : ''} ${l.edited ? '<span class="badge">edited</span>' : ''} ${l.method === 'weight' ? '<span class="badge">⚖</span>' : ''} ${l.wStatus === 'updated' ? '<span class="badge">new weight ' + esc(fmtG(l.wNew)) + '</span>' : ''}</div>
     </div>`).join('') || `<div class="muted">${S.lines.length ? 'No lines match.' : 'No lines yet.'}</div>`;
 }
 $('#linesList').addEventListener('click', (e) => { const li = e.target.closest('.li'); if (li) openEdit(li.dataset.id); });
@@ -1012,6 +1088,10 @@ function renderSummary() {
     ${show.map((r) => `<tr data-k="${esc(r.key)}"><td><div style="font-weight:600">${esc(r.name)}</div><div class="small muted mono">${esc(r.code)}</div><div class="small muted">${r.lines.length} line${r.lines.length > 1 ? 's' : ''} · ${[...r.locs].map(esc).join(', ')}</div></td>
       <td class="n"><b>${fmt(r.qty)}</b></td>${hasExp ? `<td class="n">${r.expected != null ? fmt(r.expected) : '–'}</td><td class="n ${devCls(r.cat)}">${r.dev != null ? fmtSigned(r.dev) : (r.cat === 'unknown' ? 'new' : '–')}${r.devVal ? `<div class="small" style="font-weight:600">${fmtMoney(r.devVal, true)}</div>` : ''}</td>` : ''}</tr>`).join('')}
     </tbody></table>
+    ${(() => { const up = new Map(); for (const l of S.lines) if (l.wStatus === 'updated' && l.wNew != null) up.set(lineKey(l), l); return up.size ? `<h3>Weight updates (${up.size})</h3>
+      <table class="sum"><thead><tr><th>Item</th><th class="n">List</th><th class="n">New</th></tr></thead><tbody>
+      ${[...up.values()].map((l) => `<tr><td>${esc(l.name || l.sku || l.barcode)}<div class="small muted mono">${esc(l.sku || l.barcode)}</div></td><td class="n">${l.wList != null ? fmtG(l.wList) : '–'}</td><td class="n"><b>${fmtG(l.wNew)}</b></td></tr>`).join('')}
+      </tbody></table>` : ''; })()}
     <h3>By location</h3>
     <table class="sum"><thead><tr><th>Location</th><th class="n">Lines</th><th class="n">Pieces</th></tr></thead><tbody>
     ${[...locs.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.lines}</td><td class="n">${fmt(v.qty)}</td></tr>`).join('')}

@@ -238,7 +238,7 @@ table.sum td.n,table.sum th.n{text-align:right;white-space:nowrap}
       <button id="newCount" class="btn danger">Start new count</button>
     </div>
   </div>
-  <p class="small muted" style="text-align:center">Stock Count v2 · data stays on this phone</p>
+  <p class="small muted" style="text-align:center">Stock Count v3 · data stays on this phone</p>
 </section>
 </main>
 
@@ -315,7 +315,7 @@ const S = {
 };
 const FIELDS = [
   ['barcode', 'Barcode'], ['sku', 'SKU / item no.'], ['name', 'Item name'],
-  ['desc', 'Description'], ['weight', 'Weight'], ['expected', 'Expected qty'],
+  ['desc', 'Description'], ['weight', 'Weight'], ['cost', 'Std cost'], ['expected', 'Expected qty'],
 ];
 
 // ---------- Helpers ----------
@@ -328,6 +328,14 @@ function fmt(n) {
   const r = Math.round(n * 1000) / 1000;
   return String(r).replace('.', dec());
 }
+function cur() { const m = S.master; if (!m || !(m.map.cost >= 0)) return ''; const x = /\(([A-Za-z]{3})\)/.exec(m.headers[m.map.cost] || ''); return x ? x[1].toUpperCase() : ''; }
+function fmtMoney(n, signed) {
+  if (n == null || isNaN(n)) return '';
+  const a = Math.abs(n);
+  const s = new Intl.NumberFormat(dec() === ',' ? 'da-DK' : 'en-GB', { minimumFractionDigits: a < 100 && a % 1 ? 2 : 0, maximumFractionDigits: a < 100 ? 2 : 0 }).format(a);
+  return (signed ? (n > 0 ? '+' : n < 0 ? '−' : '±') : n < 0 ? '−' : '') + s + (cur() ? ' ' + cur() : '');
+}
+const hasCost = () => !!(S.master && S.master.map.cost >= 0);
 function fmtSigned(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n)); }
 function pad(n) { return String(n).padStart(2, '0'); }
 function stamp(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
@@ -441,17 +449,19 @@ function csvCell(v) {
 }
 function buildCSV() {
   const d = S.settings.delimiter;
-  const head = ['Line ID', 'Counter', 'Timestamp', 'Item list', 'Location', 'Barcode', 'SKU', 'Item name', 'Formula', 'Qty', 'Note', 'Method', 'Edited'];
+  const head = ['Line ID', 'Counter', 'Timestamp', 'Item list', 'Location', 'Barcode', 'SKU', 'Item name', 'Formula', 'Qty', 'Std cost', 'Value', 'Note', 'Method', 'Edited'];
   const out = [head.map(csvCell).join(d)];
   const lines = [...S.lines].sort((a, b) => a.ts.localeCompare(b.ts));
   for (const l of lines) {
     out.push([
       l.id, l.counter, stamp(new Date(l.ts)), l.list || '', l.location, l.barcode, l.sku, l.name,
-      String(l.formula).replace(/[*×X]/g, 'x'), fmt(l.qty), l.note, l.method, l.edited ? stamp(new Date(l.edited)) : '',
+      String(l.formula).replace(/[*×X]/g, 'x'), fmt(l.qty), lineCost(l) != null ? fmtPlain(lineCost(l)) : '', lineCost(l) != null ? fmtPlain(Math.round(l.qty * lineCost(l) * 100) / 100) : '', l.note, l.method, l.edited ? stamp(new Date(l.edited)) : '',
     ].map(csvCell).join(d));
   }
   return '﻿' + out.join('\r\n') + '\r\n';
 }
+function lineCost(l) { if (l.cost != null) return l.cost; const it = lineItem(l); return it && it.cost != null ? it.cost : null; }
+function fmtPlain(n) { return String(Math.round(n * 10000) / 10000).replace('.', dec()); }
 async function exportCSV() {
   if (!S.lines.length) { toast('Nothing to export yet'); return; }
   const who = (S.settings.counter || 'counter').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
@@ -480,6 +490,7 @@ function guessMap(headers) {
   const rules = [
     ['barcode', /barcode|^ean|ean[\s_-]?13|^upc|gtin|stregkode/],
     ['sku', /^sku|sku$|item ?(no|nr|number|code|id)|vare ?(nr|nummer)|part ?(no|nr|number)|^name$|^item$|^internal ?id/],
+    ['cost', /cost|kostpris|std\.? ?pris|unit ?price/],
     ['expected', /expected|on ?hand|available|beholdning|lager|^qty|quantity|^antal|stock/],
     ['weight', /weight|vægt|vaegt/],
     ['desc', /desc|beskrivelse/],
@@ -498,7 +509,7 @@ function buildItems() {
   const g = (r, f) => (m.map[f] >= 0 ? String(r[m.map[f]] ?? '').trim() : '');
   for (const r of m.rows) {
     const it = { barcode: g(r, 'barcode'), sku: g(r, 'sku'), name: g(r, 'name'), desc: g(r, 'desc'),
-      weight: parseNum(g(r, 'weight')), expected: m.map.expected >= 0 ? parseNum(g(r, 'expected')) : null };
+      weight: parseNum(g(r, 'weight')), cost: m.map.cost >= 0 ? parseNum(g(r, 'cost')) : null, expected: m.map.expected >= 0 ? parseNum(g(r, 'expected')) : null };
     if (!it.barcode && !it.sku && !it.name) continue;
     it.key = it.barcode ? 'bc:' + norm(it.barcode) : it.sku ? 'sku:' + norm(it.sku) : 'nm:' + it.name.toLowerCase();
     S.items.push(it);
@@ -552,7 +563,7 @@ function renderItem() {
   const codes = [c.barcode && `Barcode <span class="mono">${esc(c.barcode)}</span>`, c.sku && c.sku !== c.barcode && `SKU <span class="mono">${esc(c.sku)}</span>`].filter(Boolean).join(' · ');
   if (codes) h += `<div class="code">${codes}</div>`;
   if (it) {
-    const meta = [it.weight != null && `Weight ${String(Math.round(it.weight * 1e6) / 1e6).replace('.', dec())} ${S.settings.weightUnit}`, it.desc && it.desc !== it.name && esc(it.desc)].filter(Boolean).join(' · ');
+    const meta = [it.cost != null && hasCost() && `Std cost ${fmtMoney(it.cost)}`, it.weight != null && `Weight ${String(Math.round(it.weight * 1e6) / 1e6).replace('.', dec())} ${S.settings.weightUnit}`, it.desc && it.desc !== it.name && esc(it.desc)].filter(Boolean).join(' · ');
     if (meta) h += `<div class="meta">${meta}</div>`;
     if (!S.settings.blind && it.expected != null) h += `<div class="meta"><b>Expected: ${fmt(it.expected)}</b></div>`;
     const prev = countedSoFar(it.key);
@@ -615,6 +626,7 @@ async function saveLine() {
     id: uid(), ts: new Date().toISOString(), counter: S.settings.counter, location: S.settings.location,
     list: S.master ? S.master.fileName.replace(/\.(csv|txt)$/i, '') : '',
     barcode: c.barcode, sku: c.sku, name: c.name || c.item?.name || '', formula, qty, note, method, edited: null,
+    cost: c.item && c.item.cost != null ? c.item.cost : null,
   };
   S.lines.push(line);
   if (!S.meta.startedAt) S.meta.startedAt = line.ts;
@@ -659,10 +671,12 @@ function showConfirm(line) {
       ${tot.lines > 1 ? `<div class="k">All your lines (${tot.locs.size} location${tot.locs.size > 1 ? 's' : ''})</div><div class="v">${fmt(tot.qty)}</div>` : ''}
       <div class="k">Expected</div><div class="v">${fmt(it.expected)}</div>
       <div class="k">Deviation</div><div class="v dev-${v.cls === 'ok' ? 'ok' : v.cls === 'near' ? 'near' : 'bad'}">${fmtSigned(tot.qty - it.expected)}</div>
+      ${it.cost && hasCost() ? `<div class="k">Value counted</div><div class="v">${fmtMoney(tot.qty * it.cost)}</div>
+      <div class="k">Deviation value</div><div class="v dev-${v.cls === 'ok' ? 'ok' : v.cls === 'near' ? 'near' : 'bad'}">${fmtMoney((tot.qty - it.expected) * it.cost, true)}</div>` : ''}
     </div>`;
   } else {
     const why = !it ? (line.method === 'free' ? 'Item without barcode. Saved.' : 'Not in the item list. Saved anyway.') : 'No expected quantity in the item list. Saved.';
-    h += `<div class="verdict none">${esc(why)}${tot.lines > 1 ? ` You have ${fmt(tot.qty)} in total across ${tot.lines} lines.` : ''}</div>`;
+    h += `<div class="verdict none">${esc(why)}${tot.lines > 1 ? ` You have ${fmt(tot.qty)} in total across ${tot.lines} lines.` : ''}${it && it.cost && hasCost() ? ` Value ${fmtMoney(line.qty * it.cost)}.` : ''}</div>`;
   }
   h += `<button class="btn primary big block" data-c="next">Scan next</button>
     <div class="row2" style="margin-top:8px">
@@ -857,7 +871,7 @@ function openEdit(id) {
       const ev = evalExpr($('#eF').value);
       if (!ev.ok) { toast('Check the count: ' + (ev.error || 'empty')); return; }
       const bc = $('#eBc').value.trim();
-      if (bc !== l.barcode) { const it = findItem(bc); l.sku = it ? it.sku : ''; if (it && !$('#eName').value.trim()) $('#eName').value = it.name; }
+      if (bc !== l.barcode) { const it = findItem(bc); l.sku = it ? it.sku : ''; l.cost = it && it.cost != null ? it.cost : null; if (it && !$('#eName').value.trim()) $('#eName').value = it.name; }
       Object.assign(l, { location: $('#eLoc').value, barcode: bc, name: $('#eName').value.trim(), formula: $('#eF').value.trim(), qty: ev.value, note: $('#eNote').value.trim(), edited: new Date().toISOString() });
       S.meta.changedAt = l.edited; await persistLines(); closeSheet(); toast('Line updated'); renderAll();
     }
@@ -951,6 +965,9 @@ function aggregate() {
     r.qty = Math.round(r.qty * 1e6) / 1e6;
     r.expected = r.it ? r.it.expected : null;
     r.dev = r.expected != null ? Math.round((r.qty - r.expected) * 1e6) / 1e6 : null;
+    r.cost = r.it && r.it.cost != null && hasCost() ? r.it.cost : null;
+    r.val = r.cost != null ? r.qty * r.cost : null;
+    r.devVal = r.cost != null && r.dev != null ? r.dev * r.cost : null;
     r.cat = !r.it ? 'unknown' : r.expected == null ? 'noexp' : r.dev === 0 ? 'ok' : (r.expected > 0 && Math.abs(r.dev) / r.expected * 100 <= S.settings.nearPct) ? 'near' : r.dev < 0 ? 'under' : 'over';
     return r;
   });
@@ -969,7 +986,9 @@ function renderSummary() {
   const hasExp = S.master && S.master.map.expected >= 0;
   const filters = [['all', 'All', rows.length], ['dev', 'Deviations', cnt('under') + cnt('over') + cnt('near')], ['ok', 'Spot on', cnt('ok')], ['under', 'Short', cnt('under')], ['over', 'Over', cnt('over')], ['near', 'Almost', cnt('near')], ['unknown', 'Not in list', cnt('unknown')]];
   const show = rows.filter((r) => sumFilter === 'all' || r.cat === sumFilter || (sumFilter === 'dev' && ['under', 'over', 'near'].includes(r.cat)))
-    .sort((a, b) => Math.abs(b.dev ?? 0) - Math.abs(a.dev ?? 0) || a.name.localeCompare(b.name));
+    .sort((a, b) => Math.abs(b.devVal ?? 0) - Math.abs(a.devVal ?? 0) || Math.abs(b.dev ?? 0) - Math.abs(a.dev ?? 0) || a.name.localeCompare(b.name));
+  const sumv = (f) => rows.reduce((t, r) => t + (r[f] || 0), 0);
+  const absDevVal = rows.reduce((t, r) => t + Math.abs(r.devVal || 0), 0);
   const devCls = (c) => c === 'ok' ? 'dev-ok' : c === 'near' ? 'dev-near' : (c === 'under' || c === 'over') ? 'dev-bad' : 'muted';
   el.innerHTML = `
     <div class="bar"><h2 style="margin:0">Summary</h2><button class="btn primary" data-act="export">Export CSV</button></div>
@@ -982,11 +1001,16 @@ function renderSummary() {
       <div class="stat"><b class="dev-near">${cnt('near')}</b><span>almost (±${fmt(S.settings.nearPct)}%)</span></div>
       <div class="stat"><b class="dev-bad">${cnt('under') + cnt('over')}</b><span>off</span></div>` : ''}
     </div>
+    ${hasCost() ? `<div class="card kv">
+      <div class="k">Value counted</div><div class="v">${fmtMoney(sumv('val'))}</div>
+      ${hasExp ? `<div class="k">Net deviation value</div><div class="v ${sumv('devVal') < 0 ? 'dev-bad' : ''}">${fmtMoney(sumv('devVal'), true)}</div>
+      <div class="k">Gross deviation (all lines, ±)</div><div class="v">${fmtMoney(absDevVal)}</div>` : ''}
+    </div>` : ''}
     ${hasExp ? `<div class="notice" style="font-size:13px">Deviations compare against <b>your</b> lines only. If others counted the same item, the master sheet has the real picture.</div>` : ''}
     <div class="filters">${filters.filter((f) => f[2] || f[0] === 'all').map((f) => `<button data-f="${f[0]}" class="${sumFilter === f[0] ? 'on' : ''}">${f[1]} ${f[2]}</button>`).join('')}</div>
     <table class="sum"><thead><tr><th>Item</th><th class="n">Counted</th>${hasExp ? '<th class="n">Exp.</th><th class="n">Dev.</th>' : ''}</tr></thead><tbody>
     ${show.map((r) => `<tr data-k="${esc(r.key)}"><td><div style="font-weight:600">${esc(r.name)}</div><div class="small muted mono">${esc(r.code)}</div><div class="small muted">${r.lines.length} line${r.lines.length > 1 ? 's' : ''} · ${[...r.locs].map(esc).join(', ')}</div></td>
-      <td class="n"><b>${fmt(r.qty)}</b></td>${hasExp ? `<td class="n">${r.expected != null ? fmt(r.expected) : '–'}</td><td class="n ${devCls(r.cat)}">${r.dev != null ? fmtSigned(r.dev) : (r.cat === 'unknown' ? 'new' : '–')}</td>` : ''}</tr>`).join('')}
+      <td class="n"><b>${fmt(r.qty)}</b></td>${hasExp ? `<td class="n">${r.expected != null ? fmt(r.expected) : '–'}</td><td class="n ${devCls(r.cat)}">${r.dev != null ? fmtSigned(r.dev) : (r.cat === 'unknown' ? 'new' : '–')}${r.devVal ? `<div class="small" style="font-weight:600">${fmtMoney(r.devVal, true)}</div>` : ''}</td>` : ''}</tr>`).join('')}
     </tbody></table>
     <h3>By location</h3>
     <table class="sum"><thead><tr><th>Location</th><th class="n">Lines</th><th class="n">Pieces</th></tr></thead><tbody>
